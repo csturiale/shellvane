@@ -2,7 +2,9 @@ package app
 
 import (
 	"path/filepath"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -63,5 +65,34 @@ func TestWindowStartOptions(t *testing.T) {
 	WindowStartOptions(path, &opts)
 	if opts.Width != 800 || opts.Height != 500 {
 		t.Fatalf("minimum: %dx%d", opts.Width, opts.Height)
+	}
+}
+
+// Full screen is asked once the window is visible, and again when the
+// system ignored the first request (macOS, for a window not shown yet).
+func TestApplyStateWaitsAndRetries(t *testing.T) {
+	var mu sync.Mutex
+	visible, full, asked := false, false, 0
+	go func() {
+		time.Sleep(150 * time.Millisecond)
+		mu.Lock()
+		visible = true
+		mu.Unlock()
+	}()
+	apply := func() application.Window {
+		mu.Lock()
+		defer mu.Unlock()
+		asked++
+		if !visible {
+			t.Error("asked before the window was visible")
+		}
+		full = asked >= 2 // the first request is ignored
+		return nil
+	}
+	is := func() bool { mu.Lock(); defer mu.Unlock(); return full }
+	vis := func() bool { mu.Lock(); defer mu.Unlock(); return visible }
+	applyState("full screen", apply, is, vis)
+	if !is() || asked != 2 {
+		t.Fatalf("full %v after %d requests", is(), asked)
 	}
 }

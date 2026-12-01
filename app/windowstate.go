@@ -88,17 +88,22 @@ func visibleOn(s WindowState, areas []application.Rect) bool {
 // place comes from WindowStartOptions): once it shows, a window whose
 // screen is gone is centred, and it is maximised or made full screen
 // again, on its screen. It saves where the window is whenever it is moved,
-// resized, maximised, made full screen or closed.
+// resized, maximised, made full screen or closed, but not before the
+// restore is done: the events of the window being created would otherwise
+// save it as a plain window over the saved full screen.
 func RememberWindow(a *application.App, win *application.WebviewWindow, path string) {
 	var mu sync.Mutex
-	saved, _ := LoadWindowState(path)
+	start, hadState := LoadWindowState(path)
+	saved := start
+	restoring := hadState // saves wait until the restore is done
 	var timer *time.Timer
 	save := func(now bool) {
 		mu.Lock()
 		defer mu.Unlock()
-		if win.IsMinimised() {
+		if restoring || win.IsMinimised() {
 			return
 		}
+		before := saved
 		switch {
 		case win.IsFullscreen():
 			saved.Fullscreen = true // the bounds stay the ones before
@@ -111,6 +116,9 @@ func RememberWindow(a *application.App, win *application.WebviewWindow, path str
 			}
 			saved = WindowState{X: b.X, Y: b.Y, Width: b.Width, Height: b.Height}
 		}
+		if saved.Fullscreen != before.Fullscreen || saved.Maximised != before.Maximised {
+			log.Printf("window: now full screen %v, maximised %v", saved.Fullscreen, saved.Maximised)
+		}
 		s := saved
 		if timer != nil {
 			timer.Stop()
@@ -121,13 +129,21 @@ func RememberWindow(a *application.App, win *application.WebviewWindow, path str
 		}
 		timer = time.AfterFunc(500*time.Millisecond, func() { saveWindowState(path, s) })
 	}
+	done := func() {
+		mu.Lock()
+		restoring = false
+		mu.Unlock()
+		save(false) // where it is now
+	}
 	var restored sync.Once
 	restore := func() {
 		restored.Do(func() {
-			s, ok := LoadWindowState(path)
-			if !ok {
+			defer done()
+			if !hadState {
 				return
 			}
+			s := start
+			log.Printf("window: restoring %dx%d at %d,%d, full screen %v, maximised %v", s.Width, s.Height, s.X, s.Y, s.Fullscreen, s.Maximised)
 			var areas []application.Rect
 			for _, sc := range a.Screen.GetAll() {
 				areas = append(areas, sc.WorkArea)
@@ -142,18 +158,42 @@ func RememberWindow(a *application.App, win *application.WebviewWindow, path str
 			}
 			switch {
 			case s.Fullscreen:
-				win.Fullscreen()
+				applyState("full screen", win.Fullscreen, win.IsFullscreen, win.IsVisible)
 			case s.Maximised:
-				win.Maximise()
+				applyState("maximised", win.Maximise, win.IsMaximised, win.IsVisible)
 			}
 		})
 	}
-	// The first of these comes once the native window exists.
+	// The first of these comes once the native window exists; should none
+	// come, the restore runs anyway, so that saving is not held up for good.
 	for _, ev := range []events.WindowEventType{events.Common.WindowShow, events.Common.WindowRuntimeReady} {
 		win.OnWindowEvent(ev, func(*application.WindowEvent) { go restore() })
 	}
+	a.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
+		time.AfterFunc(30*time.Second, restore)
+	})
 	for _, ev := range []events.WindowEventType{events.Common.WindowDidMove, events.Common.WindowDidResize, events.Common.WindowMaximise, events.Common.WindowUnMaximise, events.Common.WindowFullscreen, events.Common.WindowUnFullscreen} {
 		win.OnWindowEvent(ev, func(*application.WindowEvent) { save(false) })
 	}
 	win.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) { save(true) })
+}
+
+// applyState makes the window full screen or maximised once it is on
+// screen (macOS ignores the request for a window not shown yet), and asks
+// again if the system did not do it.
+func applyState(name string, apply func() application.Window, is func() bool, visible func() bool) {
+	for i := 0; i < 30 && !visible(); i++ {
+		time.Sleep(100 * time.Millisecond)
+	}
+	for attempt := 1; attempt <= 3; attempt++ {
+		time.Sleep(time.Duration(attempt) * 200 * time.Millisecond)
+		apply()
+		for i := 0; i < 20; i++ {
+			if is() {
+				return
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		log.Printf("window: %s not applied yet (attempt %d)", name, attempt)
+	}
 }
