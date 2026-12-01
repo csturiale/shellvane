@@ -14,6 +14,7 @@ import (
 	"github.com/csturiale/shellvane/core/errs"
 	"golang.org/x/crypto/ssh"
 
+	"github.com/csturiale/shellvane/core/guard"
 	"github.com/csturiale/shellvane/core/sshengine"
 )
 
@@ -114,6 +115,7 @@ func (s *SessionService) serveAgent(client *ssh.Client, sessionID string) {
 		return
 	}
 	go func() {
+		defer guard.Recover("agent forwarding")
 		client.Wait()
 		closer.Close()
 		s.mu.Lock()
@@ -135,6 +137,7 @@ func (s *SessionService) x11For(client *ssh.Client) *sshengine.X11 {
 		x = sshengine.NewX11(os.Getenv("DISPLAY"))
 		s.x11[client] = x
 		go func() {
+			defer guard.Recover("x11 forwarding")
 			client.Wait()
 			s.mu.Lock()
 			delete(s.x11, client)

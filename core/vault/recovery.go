@@ -117,6 +117,9 @@ func (v *Vault) Recover(ctx context.Context, recoveryKey string, newPassword []b
 }
 
 func sealDEK(secret, dek []byte, p KDFParams, label string) (salt, wrapped []byte, err error) {
+	if !p.Valid() {
+		return nil, nil, errs.New(ErrCorrupt, nil)
+	}
 	salt = make([]byte, 16)
 	if _, err := rand.Read(salt); err != nil {
 		return nil, nil, err
@@ -135,6 +138,9 @@ func sealDEK(secret, dek []byte, p KDFParams, label string) (salt, wrapped []byt
 }
 
 func openDEK(secret, salt, wrapped []byte, p KDFParams, label string) ([]byte, error) {
+	if !p.Valid() {
+		return nil, errs.New(ErrCorrupt, nil)
+	}
 	kek := argon2.IDKey(secret, salt, p.Time, p.Memory, p.Threads, chacha20poly1305.KeySize)
 	defer zero(kek)
 	aead, err := chacha20poly1305.NewX(kek)

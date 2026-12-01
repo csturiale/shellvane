@@ -14,7 +14,7 @@ Alla prima connessione Shellvane mostra l'impronta della chiave del server. Conf
 - **Fidati una volta** si connette senza salvarla.
 - **Rifiuta** interrompe.
 
-Se un server conosciuto presenta una chiave **diversa**, la connessione viene rifiutata: può essere una reinstallazione, o qualcuno nel mezzo. Rimuovi la vecchia chiave solo quando sai perché è cambiata.
+Se un server conosciuto presenta una chiave **diversa**, la connessione viene rifiutata: può essere una reinstallazione, o qualcuno nel mezzo. Quando sai perché è cambiata e hai verificato la nuova impronta con l'amministratore del server, **Fidati della nuova chiave…** nel pannello mostra la vecchia e la nuova impronta e, dopo la conferma, sostituisce la vecchia chiave esattamente con quella presentata dal server, poi si riconnette. Shellvane non modifica mai il tuo `~/.ssh/known_hosts`: se contiene ancora la vecchia chiave, il pannello lo segnala (toglila con `ssh-keygen -R host`).
 
 ## Stati {#states}
 

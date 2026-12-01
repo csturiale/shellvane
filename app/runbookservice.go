@@ -15,6 +15,7 @@ import (
 
 	"github.com/csturiale/shellvane/core/audit"
 	"github.com/csturiale/shellvane/core/errs"
+	"github.com/csturiale/shellvane/core/guard"
 	"github.com/csturiale/shellvane/core/hosts"
 	"github.com/csturiale/shellvane/core/runbooks"
 )
@@ -156,6 +157,7 @@ func (s *RunbookService) Start(ctx context.Context, rb runbooks.Runbook, values 
 	s.runs[id] = run
 	s.mu.Unlock()
 	go func() {
+		defer guard.Recover("runbook done")
 		<-run.Done()
 		s.emit(EventRunbookDone, RunbookDone{RunID: id})
 	}()

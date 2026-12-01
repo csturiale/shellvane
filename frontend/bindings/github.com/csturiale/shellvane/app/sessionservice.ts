@@ -136,6 +136,17 @@ export function Reattach(payload: string, sessionIDs: string[] | null): $Cancell
 }
 
 /**
+ * ReplaceHostKey trusts, in place of the old key, the key with this
+ * fingerprint that host:port presented when it was refused as changed.
+ * The UI asks only after showing both fingerprints and the warning. True
+ * means the user's own ~/.ssh/known_hosts still lists an old key for the
+ * host (Shellvane never writes there; the new key is trusted anyway).
+ */
+export function ReplaceHostKey(host: string, port: number, fingerprint: string): $CancellablePromise<boolean> {
+    return $Call.ByID(3819519675, host, port, fingerprint);
+}
+
+/**
  * Resize changes the terminal size.
  */
 export function Resize(id: string, cols: number, rows: number): $CancellablePromise<void> {

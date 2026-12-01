@@ -1,16 +1,18 @@
 import { Component, ElementRef, Injector, afterRenderEffect, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { DomSanitizer } from '@angular/platform-browser';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
-import { LucideArrowLeft, LucideLink, LucidePin, LucidePencil, LucidePlus, LucideShare2, LucideRefreshCw, LucideRotateCcw, LucideSearch, LucideTrash2, LucideVariable, LucideWorkflow } from '@lucide/angular';
+import { LucideArrowLeft, LucideChevronDown, LucideChevronUp, LucideLink, LucidePin, LucidePencil, LucidePlus, LucideShare2, LucideRefreshCw, LucideRotateCcw, LucideSearch, LucideTrash2, LucideVariable, LucideWorkflow } from '@lucide/angular';
 
 import { DangerousCommands } from '../broadcast/dangerous-commands';
 import { writeClipboard } from '../core/clipboard';
 import { HelpLink } from '../guide/help-link';
 import { Navigation } from '../layout/navigation';
 import { SessionsStore } from '../sessions/sessions.store';
+import { shortcutAction } from '../sessions/shortcuts';
 import { ConfirmDialog } from '../shared/confirm-dialog';
 import { toTerminalInput } from '../snippets/variables';
 import { CodeBlock, fill, placeholders, renderProcedure } from './markdown';
+import { highlight } from './doc-search';
 import { ProceduresStore, SavedSource } from './procedures.store';
 import { SourceDialog } from './source-dialog';
 import { ValuesAnswer, ValuesDialog } from './values-dialog';
@@ -35,6 +37,8 @@ import { ContextMenuService } from '../shared/context-menu.service';
     ValuesDialog,
     WebPageDialog,
     LucideArrowLeft,
+    LucideChevronDown,
+    LucideChevronUp,
     LucideLink,
     LucideTrash2,
     LucidePencil,
@@ -77,6 +81,13 @@ export class ProceduresPanel {
     return env ? this.store.linksOf(env.id) : [];
   });
   private readonly article = viewChild<ElementRef<HTMLElement>>('article');
+  private readonly findInput = viewChild<ElementRef<HTMLInputElement>>('find');
+
+  /** Text searched in the open procedure, its matches and the current one. */
+  protected readonly query = signal('');
+  protected readonly hits = signal(0);
+  protected readonly hit = signal(0);
+  private marks: HTMLElement[] = [];
 
   protected readonly rendered = computed(() => {
     const d = this.store.doc();
@@ -118,6 +129,23 @@ export class ProceduresPanel {
           void this.store.loadInbox(this.transloco.translate('procedures.inbox')).then(() => this.store.openReceived(path));
         });
       }
+    });
+    // A new procedure starts without a search.
+    effect(() => {
+      this.store.doc();
+      untracked(() => this.query.set(''));
+    });
+    // Marks the matches of the search, again whenever the text is rendered.
+    afterRenderEffect(() => {
+      const el = this.article()?.nativeElement;
+      const q = this.query();
+      this.html();
+      this.marks = el ? highlight(el, q) : [];
+      const total = this.marks.length;
+      queueMicrotask(() => {
+        this.hits.set(total);
+        this.show(total > 0 ? 0 : -1);
+      });
     });
     // Marks the steps done in the rendered text.
     afterRenderEffect(() => {
@@ -169,6 +197,45 @@ export class ProceduresPanel {
   }
 
   /** Clicks in the procedure: the actions of a code block, links to other procedures. */
+  /** Goes to the next (1) or previous (-1) match, around the ends. */
+  protected step(delta: number): void {
+    const n = this.marks.length;
+    if (n > 0) {
+      this.show((this.hit() + delta + n) % n);
+    }
+  }
+
+  private show(i: number): void {
+    this.marks.forEach((m, j) => m.classList.toggle('current', j === i));
+    this.hit.set(Math.max(i, 0));
+    this.marks[i]?.scrollIntoView({ block: 'center' });
+  }
+
+  /** Enter and Shift+Enter go through the matches; Escape clears. */
+  protected onFindKey(ev: KeyboardEvent): void {
+    if (ev.key === 'Enter') {
+      ev.preventDefault();
+      this.step(ev.shiftKey ? -1 : 1);
+    } else if (ev.key === 'Escape' && this.query()) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      this.query.set('');
+    }
+  }
+
+  /** The app's search shortcut (Cmd+F on a Mac, Ctrl+Shift+F elsewhere),
+   * or Ctrl+F, in the panel goes to the field instead of the terminal's. */
+  protected onPanelKey(ev: KeyboardEvent): void {
+    const input = this.findInput()?.nativeElement;
+    const ctrlF = ev.ctrlKey && !ev.metaKey && !ev.altKey && !ev.shiftKey && ev.key.toLowerCase() === 'f';
+    if (input && (shortcutAction(ev) === 'search' || ctrlF)) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      input.focus();
+      input.select();
+    }
+  }
+
   protected onClick(ev: MouseEvent): void {
     const target = ev.target as HTMLElement;
     const link = target.closest<HTMLAnchorElement>('a.doc-link');

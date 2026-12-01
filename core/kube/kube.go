@@ -63,10 +63,13 @@ type ContextDef struct {
 	Insecure      bool
 }
 
+// OverlayHeader is the first line of every file Overlay writes.
+const OverlayHeader = "# Written by Shellvane for one terminal pane; safe to delete."
+
 // Overlay renders the pane's file. def is needed only with a namespace.
 func Overlay(sel Selection, def ContextDef) []byte {
 	var b strings.Builder
-	b.WriteString("# Written by Shellvane for one terminal pane; safe to delete.\napiVersion: v1\nkind: Config\n")
+	b.WriteString(OverlayHeader + "\napiVersion: v1\nkind: Config\n")
 	if sel.Context == "" {
 		return []byte(b.String())
 	}

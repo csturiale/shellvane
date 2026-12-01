@@ -1,3 +1,4 @@
+import DOMPurify from 'dompurify';
 import { Marked, Tokens } from 'marked';
 
 /** A block of code of a procedure. */
@@ -82,8 +83,10 @@ export function docLink(href: string, from: string): string | null {
 /**
  * Renders a procedure. Its text is not trusted: raw HTML is shown as text,
  * images are left out (their alt text stays) and only web and relative
- * links are kept, so the output can be inserted as it is. Code blocks get
- * their actions, handled by the panel through data attributes.
+ * links are kept. The result also goes through DOMPurify, a second line of
+ * defence should the renderer miss a case: the panel inserts it as trusted
+ * HTML, in the window that can call the app. Code blocks get their
+ * actions, handled by the panel through data attributes.
  */
 export function renderProcedure(markdown: string, path: string, labels: { paste: string; run: string; copy: string; done: string }): Procedure {
   const blocks: CodeBlock[] = [];
@@ -120,6 +123,17 @@ export function renderProcedure(markdown: string, path: string, labels: { paste:
       },
     },
   });
-  const html = md.parse(markdown, { async: false }) as string;
+  const html = sanitize(md.parse(markdown, { async: false }) as string);
   return { html, blocks };
+}
+
+/** Only web, mail and in-page links; no scripts, styles, forms or frames. */
+const SAFE_URI = /^(?:https?:|mailto:|#)/i;
+
+function sanitize(html: string): string {
+  return DOMPurify.sanitize(html, {
+    ALLOWED_URI_REGEXP: SAFE_URI,
+    FORBID_TAGS: ['style', 'form', 'input', 'textarea', 'select', 'iframe', 'object', 'embed', 'img', 'svg', 'math'],
+    FORBID_ATTR: ['style'],
+  });
 }

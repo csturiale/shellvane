@@ -3,6 +3,8 @@ package sync
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -119,5 +121,38 @@ func TestWrongPassphrase(t *testing.T) {
 func TestAfter(t *testing.T) {
 	if !after("2026-10-31T16:00:00.1Z", "2026-10-31T16:00:00Z") || after("2026-10-31T16:00:00Z", "2026-10-31T16:00:00.1Z") {
 		t.Fatal("precision must not matter")
+	}
+}
+
+// Whoever can write the sync folder can write sync.json: key parameters
+// that would make Argon2 panic or exhaust the memory are refused.
+func TestFolderKeyParametersAreChecked(t *testing.T) {
+	folder := t.TempDir()
+	if _, err := OpenKey(folder, "right", testKDF); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(Dir(folder), "sync.json")
+	data, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, change := range map[string]func(m map[string]any){
+		"no thread":   func(m map[string]any) { m["threads"] = 0 },
+		"no pass":     func(m map[string]any) { m["time"] = 0 },
+		"huge memory": func(m map[string]any) { m["memory"] = 4000000000 },
+		"no salt":     func(m map[string]any) { m["salt"] = "" },
+	} {
+		var m map[string]any
+		if err := json.Unmarshal(data, &m); err != nil {
+			t.Fatal(err)
+		}
+		change(m)
+		bad, _ := json.Marshal(m)
+		if err := os.WriteFile(file, bad, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := OpenKey(folder, "right", testKDF); errs.CodeOf(err) != ErrCorrupt {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }

@@ -7,11 +7,13 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/csturiale/shellvane/core/errs"
@@ -77,7 +79,16 @@ type CyberArk struct {
 	plugins.Base
 	Client func(fingerprint string) *http.Client
 	Now    func() time.Time // tests
+	// WebAppGrace is how long the sign-in window stays on the PVWA's web
+	// app once it shows it without a session the API accepts (0: the
+	// default, tests set less).
+	WebAppGrace time.Duration
 }
+
+// pvwaWebAppGrace: the web app may take a moment to keep its session;
+// after that, a window left on it would only wait for the 5-minute
+// timeout while the user thinks the sign-in is still going on.
+const pvwaWebAppGrace = 20 * time.Second
 
 // Manifest describes the plugin.
 func (CyberArk) Manifest() plugins.Manifest {
@@ -96,6 +107,9 @@ func (CyberArk) Manifest() plugins.Manifest {
 			{Key: "authMethod", Label: "plugins.settings.cyberarkAuth", Placeholder: "SAML"},
 			{Key: "webLoginUrl", Label: "plugins.settings.cyberarkWebLogin", Placeholder: "https://cyberark.example.org/PasswordVault/v10/logon/saml"},
 			{Key: "webLoginIn", Label: "plugins.settings.cyberarkWebLoginIn", Placeholder: "window"},
+			{Key: "webLoginUser", Label: "plugins.settings.cyberarkWebLoginUser", Placeholder: "alice@example.com"},
+			{Key: "webLoginPassword", Label: "plugins.settings.cyberarkWebLoginPassword", Secret: true},
+			{Key: "webLoginHosts", Label: "plugins.settings.cyberarkWebLoginHosts", Placeholder: "login.example.com"},
 			{Key: "otpMode", Label: "plugins.settings.cyberarkOtpMode", Placeholder: "challenge"},
 			{Key: "otpDelimiter", Label: "plugins.settings.cyberarkOtpDelimiter", Placeholder: ","},
 			{Key: "reason", Label: "plugins.settings.cyberarkReason", Placeholder: "SSH to {{host}}"},
@@ -416,6 +430,19 @@ func (p CyberArk) pvwaWebLogon(call pamCall, s map[string]string, base, method s
 	}
 	var token string
 	var seen []string // what the window reported, for the error: names only, no values
+	// The window (not the browser, where the user sends the session) is
+	// closed when it stays on the web app without a usable session.
+	in := strings.ToLower(strings.TrimSpace(s["webLoginIn"]))
+	inWindow := in == "" || in == "window"
+	winCtx, stopWindow := context.WithCancel(call.ctx)
+	defer stopWindow()
+	var webApp *time.Timer
+	var webAppGaveUp atomic.Bool
+	defer func() {
+		if webApp != nil {
+			webApp.Stop()
+		}
+	}()
 	accept := func(values map[string]string) bool {
 		seen = seen[:0]
 		for k := range values {
@@ -464,10 +491,20 @@ func (p CyberArk) pvwaWebLogon(call pamCall, s map[string]string, base, method s
 				return true
 			}
 		}
+		if inWindow && webApp == nil && webAppValues(values) {
+			grace := p.WebAppGrace
+			if grace <= 0 {
+				grace = pvwaWebAppGrace
+			}
+			webApp = time.AfterFunc(grace, func() {
+				webAppGaveUp.Store(true)
+				stopWindow()
+			})
+		}
 		return false
 	}
 	var err error
-	if in := strings.ToLower(strings.TrimSpace(s["webLoginIn"])); in != "" && in != "window" {
+	if !inWindow {
 		// Conditional access that refuses the app's window: a browser the
 		// company trusts signs in ("browser": the default one, or one by
 		// name such as safari or edge), the bookmarklet sends the session.
@@ -479,11 +516,20 @@ func (p CyberArk) pvwaWebLogon(call pamCall, s map[string]string, base, method s
 		// The identity provider's SAML form goes to the PVWA from the page,
 		// with the PVWA's cookies and the device's certificate, asking for
 		// an API session: the window then shows its token.
-		ctx := plugins.WithSAMLFields(call.ctx, map[string]string{"apiUse": "true", "concurrentSession": "true"})
+		ctx := plugins.WithSAMLFields(winCtx, map[string]string{"apiUse": "true", "concurrentSession": "true"})
+		ctx = plugins.WithLoginFill(ctx, webLoginFill(s, start))
 		err = plugins.OpenWebLogin(ctx, "CyberArk", start, pvwaProbe, accept)
 	}
 	if token != "" {
 		return token, nil
+	}
+	if webAppGaveUp.Load() && call.ctx.Err() == nil {
+		detail := "the PVWA opened its web app instead of giving an API session; the window was closed. " +
+			"Set the plugin's sign-in to \"browser\" and send the session with the bookmarklet"
+		if len(seen) > 0 {
+			detail += " (seen: " + strings.Join(seen, ", ") + ")"
+		}
+		return "", errs.New(plugins.ErrCommand, errs.Params{"command": "cyberark", "detail": detail})
 	}
 	if err != nil && (errs.CodeOf(err) == plugins.ErrUnsupported || call.ctx.Err() != nil) {
 		return "", err
@@ -718,4 +764,46 @@ func (p Conjur) Credentials(ctx context.Context, s map[string]string, t plugins.
 		return plugins.Credential{}, errs.New(plugins.ErrResponse, errs.Params{"command": "conjur"})
 	}
 	return cred, nil
+}
+
+// webAppValues tells whether the window reported the PVWA web app's
+// storage or cookies (the probe's "s:", "l:" and "c:" values).
+func webAppValues(values map[string]string) bool {
+	for k := range values {
+		if strings.HasPrefix(k, "s:") || strings.HasPrefix(k, "l:") || strings.HasPrefix(k, "c:") {
+			return true
+		}
+	}
+	return false
+}
+
+// webLoginFill is what the sign-in window fills in for the user: the
+// sign-in page's user name and password from the settings, on the PVWA's
+// host, the sign-in page's, and the identity provider hosts listed in
+// webLoginHosts (comma or space separated).
+func webLoginFill(s map[string]string, start string) plugins.LoginFill {
+	f := plugins.LoginFill{User: strings.TrimSpace(s["webLoginUser"]), Password: s["webLoginPassword"]}
+	if f.User == "" && f.Password == "" {
+		return plugins.LoginFill{}
+	}
+	seen := map[string]bool{}
+	add := func(h string) {
+		h = strings.ToLower(strings.TrimSpace(h))
+		if u, err := url.Parse(h); err == nil && u.Host != "" {
+			h = u.Hostname()
+		} else if host, _, err := net.SplitHostPort(h); err == nil {
+			h = host
+		}
+		h = strings.Trim(h, "./")
+		if h != "" && !strings.ContainsAny(h, "/*?#@") && !seen[h] {
+			seen[h] = true
+			f.Hosts = append(f.Hosts, h)
+		}
+	}
+	add(s["url"])
+	add(start)
+	for _, h := range strings.FieldsFunc(s["webLoginHosts"], func(r rune) bool { return r == ',' || r == ';' || r == ' ' || r == '\n' }) {
+		add(h)
+	}
+	return f
 }

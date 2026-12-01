@@ -15,6 +15,7 @@ import (
 
 	"github.com/csturiale/shellvane/core/errs"
 	"github.com/csturiale/shellvane/core/files"
+	"github.com/csturiale/shellvane/core/guard"
 )
 
 // EventFileEdit reports what happened to a file edited on this computer.
@@ -120,6 +121,7 @@ func (s *FilesService) Edits() []FileEdit {
 }
 
 func (s *FilesService) watchEdit(ctx context.Context, job *editJob, fsys files.FS) {
+	defer guard.Recover("remote edit watch")
 	defer os.RemoveAll(filepath.Dir(job.LocalPath))
 	last := modTime(job.LocalPath)
 	tick := time.NewTicker(editPoll)

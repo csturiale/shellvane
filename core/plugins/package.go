@@ -221,6 +221,9 @@ type StoreEntry struct {
 	Homepage     string   `json:"homepage"`
 	Capabilities []string `json:"capabilities"`
 	Requires     []string `json:"requires"`
+	// Env are the environment variables the plugin asks for (its manifest's
+	// env), shown before it is installed.
+	Env []string `json:"env,omitempty"`
 	// URL of the .zip and its SHA-256, which the download must match.
 	URL    string `json:"url"`
 	SHA256 string `json:"sha256"`

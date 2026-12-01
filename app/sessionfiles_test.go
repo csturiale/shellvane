@@ -5,20 +5,34 @@ import (
 	"context"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 )
 
-// fakeProcess records keystrokes and returns canned output.
+// fakeProcess records keystrokes and returns canned output. Wrappers such
+// as trzsz write from their own goroutine: the record is locked.
 type fakeProcess struct {
 	out     *bytes.Reader
+	mu      sync.Mutex
 	written bytes.Buffer
 }
 
-func (f *fakeProcess) Read(p []byte) (int, error)  { return f.out.Read(p) }
-func (f *fakeProcess) Write(p []byte) (int, error) { return f.written.Write(p) }
-func (f *fakeProcess) Resize(int, int) error       { return nil }
-func (f *fakeProcess) Wait() int                   { return 0 }
-func (f *fakeProcess) Close() error                { return nil }
+func (f *fakeProcess) Read(p []byte) (int, error) { return f.out.Read(p) }
+func (f *fakeProcess) Write(p []byte) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.written.Write(p)
+}
+
+// Written is what was typed so far.
+func (f *fakeProcess) Written() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.written.String()
+}
+func (f *fakeProcess) Resize(int, int) error { return nil }
+func (f *fakeProcess) Wait() int             { return 0 }
+func (f *fakeProcess) Close() error          { return nil }
 
 func TestCharset(t *testing.T) {
 	enc, err := charset("ISO-8859-1")

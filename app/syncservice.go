@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/csturiale/shellvane/core/errs"
+	"github.com/csturiale/shellvane/core/guard"
 	"github.com/csturiale/shellvane/core/sync"
 	"github.com/csturiale/shellvane/core/vault"
 )
@@ -133,6 +134,7 @@ func NewSyncService(db *sql.DB, v *vault.Vault, dataDir string, emit Emitter) *S
 		s.state.Device = uuid.NewString()
 	}
 	go func() {
+		defer guard.Recover("automatic sync")
 		time.Sleep(10 * time.Second) // let the app start
 		for {
 			s.mu.Lock()

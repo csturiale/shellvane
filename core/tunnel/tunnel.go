@@ -2,6 +2,7 @@ package tunnel
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"strconv"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/csturiale/shellvane/core/errs"
+	"github.com/csturiale/shellvane/core/guard"
 )
 
 // Error codes returned by this package.
@@ -131,8 +133,12 @@ func StartWith(ctx context.Context, spec Spec, listen Listener, dial Dialer) (*R
 	ctx, cancel := context.WithCancel(ctx)
 	r := &Running{Addr: ln.Addr().String(), cancel: cancel, done: make(chan error, 1), c: &counters{}}
 	go func() {
+		defer close(r.done)
+		defer guard.Recover("tunnel", func(p any) {
+			ln.Close()
+			r.done <- fmt.Errorf("tunnel stopped: %v", p)
+		})
 		r.done <- serve(ctx, ln, pick, dial, r.c)
-		close(r.done)
 	}()
 	return r, nil
 }

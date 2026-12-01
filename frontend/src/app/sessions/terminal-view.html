@@ -152,11 +152,27 @@
         <p class="error">{{ t(pane().error?.key ?? 'errors.internal', pane().error?.params ?? {}) }}</p>
         <div class="actions">
           <button type="button" class="btn primary" (click)="store.reconnect(pane().key)">{{ t('sessions.retry') }}</button>
+          @if (pane().error?.key === 'errors.ssh.hostKeyChanged') {
+            <button type="button" class="btn danger" (click)="replacingKey.set(true)">{{ t('sessions.changedKey.replace') }}</button>
+          }
           <button type="button" class="btn" (click)="store.closePane(pane().key)">{{ t('sessions.closePane') }}</button>
           @if (!pane().local && !pane().protocol) {
             <button type="button" class="btn" (click)="showHandshake()">{{ t('diagnostics.details') }}</button>
           }
         </div>
+        @if (hostKeyNote(); as n) {
+          <p class="hint">{{ n }}</p>
+        }
+        @if (replacingKey() && pane().error; as e) {
+          <app-confirm-dialog
+            [heading]="t('sessions.changedKey.title', e.params)"
+            [message]="t('sessions.changedKey.message', e.params)"
+            [confirmLabel]="t('sessions.changedKey.confirm')"
+            [danger]="true"
+            (confirmed)="replaceHostKey()"
+            (cancelled)="replacingKey.set(false)"
+          />
+        }
       }
       @case ('closed') {
         <p>{{ t('sessions.ended', { code: pane().exitCode }) }}</p>

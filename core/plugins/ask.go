@@ -59,6 +59,35 @@ func SAMLFields(ctx context.Context) map[string]string {
 	return f
 }
 
+// LoginFill is what a sign-in window types for the user on a sign-in
+// page: the user name and password kept in the plugin's settings (the
+// password in the vault). They are filled in only on https pages whose
+// host is one of Hosts (or a subdomain of one); the user still confirms
+// the sign-in and answers its MFA.
+type LoginFill struct {
+	User     string   `json:"user"`
+	Password string   `json:"password"`
+	Hosts    []string `json:"hosts"`
+}
+
+// Empty tells whether there is nothing to fill in.
+func (f LoginFill) Empty() bool {
+	return (f.User == "" && f.Password == "") || len(f.Hosts) == 0
+}
+
+type loginFillKey struct{}
+
+// WithLoginFill asks the sign-in window opened with ctx to fill in f.
+func WithLoginFill(ctx context.Context, f LoginFill) context.Context {
+	return context.WithValue(ctx, loginFillKey{}, f)
+}
+
+// LoginFillOf is the LoginFill set with WithLoginFill (empty when none).
+func LoginFillOf(ctx context.Context) LoginFill {
+	f, _ := ctx.Value(loginFillKey{}).(LoginFill)
+	return f
+}
+
 // OpenWebLogin runs a browser sign-in through the ctx's WebLogin; without
 // one (no window can open) it fails with ErrUnsupported.
 func OpenWebLogin(ctx context.Context, title, url, probe string, accept func(map[string]string) bool) error {

@@ -2,6 +2,8 @@ package app
 
 import (
 	"sync"
+
+	"github.com/csturiale/shellvane/core/guard"
 )
 
 // replaySize is how much recent output a session keeps, so a terminal
@@ -82,7 +84,7 @@ func (h *outputHub) attach(send func([]byte) error, replay bool, start func()) i
 	h.sink, h.sinkID = send, h.nextID
 	if !h.started {
 		h.started = true
-		go start()
+		guard.Go("stream hub", start)
 	}
 	return h.sinkID
 }

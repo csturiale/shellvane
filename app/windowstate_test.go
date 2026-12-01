@@ -33,3 +33,35 @@ func TestWindowStateIsRestoredOnlyWhereVisible(t *testing.T) {
 		t.Fatal("62 px on the laptop is not")
 	}
 }
+
+// The saved place goes in the window's options, so that it is created on
+// its screen: until the native window exists Wails ignores SetBounds.
+func TestWindowStartOptions(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "window.json")
+	var none application.WebviewWindowOptions
+	WindowStartOptions(path, &none)
+	if none.Width != 1280 || none.Height != 800 || none.InitialPosition != application.WindowCentered || none.MinWidth != 800 {
+		t.Fatalf("first run: %+v", none)
+	}
+
+	// On the external screen, full screen: placed there, full screen later.
+	saveWindowState(path, WindowState{X: 1600, Y: 40, Width: 1400, Height: 900, Fullscreen: true})
+	if got, _ := LoadWindowState(path); !got.Fullscreen {
+		t.Fatal("full screen not kept")
+	}
+	var opts application.WebviewWindowOptions
+	WindowStartOptions(path, &opts)
+	if opts.InitialPosition != application.WindowXY || opts.X != 1600 || opts.Y != 40 || opts.Width != 1400 || opts.Height != 900 {
+		t.Fatalf("options: %+v", opts)
+	}
+	if opts.StartState != application.WindowStateNormal {
+		t.Fatal("full screen must wait until the window is on its screen")
+	}
+
+	// Smaller than the minimum (an old file): the minimum.
+	saveWindowState(path, WindowState{X: 10, Y: 10, Width: 300, Height: 200})
+	WindowStartOptions(path, &opts)
+	if opts.Width != 800 || opts.Height != 500 {
+		t.Fatalf("minimum: %dx%d", opts.Width, opts.Height)
+	}
+}

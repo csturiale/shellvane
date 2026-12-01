@@ -23,6 +23,7 @@ import { WebglAddon } from '@xterm/addon-webgl';
 import { Terminal } from '@xterm/xterm';
 
 import { SessionApi, TerminalSocket } from '../core/backend/session-api';
+import { toTranslatableError } from '../core/backend/errors';
 import { ThemeService } from '../core/theme/theme.service';
 import { colorVar } from '../hosts/colors';
 import { BUILTIN_HIGHLIGHTS, Highlighter } from '../terminal/highlighter';
@@ -180,6 +181,26 @@ export class TerminalView {
   }
 
   /** Shows how the last connection to this pane's server went. */
+  /** The confirmation to trust a changed host key is open. */
+  protected readonly replacingKey = signal(false);
+  /** Said after a replacement: the user's own known_hosts still has the old key. */
+  protected readonly hostKeyNote = signal<string | null>(null);
+
+  /** Trusts the key the server presented (the one named in the error),
+   * after the user confirmed, and connects again. */
+  protected async replaceHostKey(): Promise<void> {
+    this.replacingKey.set(false);
+    const p = this.pane().error?.params ?? {};
+    try {
+      const inUserFile = await this.api.replaceHostKey(String(p['host']), Number(p['port']), String(p['fingerprint']));
+      this.hostKeyNote.set(inUserFile ? this.transloco.translate('sessions.changedKey.userFile') : null);
+      this.store.reconnect(this.pane().key);
+    } catch (err) {
+      const e = toTranslatableError(err);
+      this.hostKeyNote.set(this.transloco.translate(e.key, e.params));
+    }
+  }
+
   protected async showHandshake(): Promise<void> {
     const t = this.pane().target;
     const address = t.host.includes(':') ? `[${t.host}]:${t.port}` : `${t.host}:${t.port}`;

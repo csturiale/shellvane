@@ -60,6 +60,12 @@
         }
         @if (error(); as e) {
           <p class="error" role="alert">{{ e }}</p>
+          @if (vaultMissing()) {
+            <p class="hint">
+              {{ t('plugins.vaultNeeded') }}
+              <button type="button" class="btn small" (click)="openVaultSettings()">{{ t('plugins.openVaultSettings') }}</button>
+            </p>
+          }
         }
         <div class="actions">
           @if (saved(); as c) {
@@ -130,6 +136,9 @@
             <span>{{ s.description }}</span>
             <small>
               {{ (s.capabilities ?? []).map(capability).join(' · ') }}
+              @if (s.env?.length) {
+                · <span class="env">{{ t('plugins.env', { names: s.env!.join(', ') }) }}</span>
+              }
               @if (s.author) {
                 · {{ s.author }}
               }
@@ -163,7 +172,12 @@
           <div class="card installed">
             <strong>{{ p.name }} <small>{{ p.version }}</small></strong>
             <span>{{ p.description }}</span>
-            <small>{{ (p.capabilities ?? []).map(capability).join(' · ') }}</small>
+            <small>
+              {{ (p.capabilities ?? []).map(capability).join(' · ') }}
+              @if (p.env?.length) {
+                · <span class="env">{{ t('plugins.env', { names: p.env!.join(', ') }) }}</span>
+              }
+            </small>
             <div class="card-actions">
               @if (configurable(p)) {
                 <button type="button" class="btn small primary" (click)="add(p)">{{ t('plugins.store.configure') }}</button>

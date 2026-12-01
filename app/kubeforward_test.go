@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -45,8 +46,8 @@ func TestKubeForwardRestarts(t *testing.T) {
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("KUBECONFIG", filepath.Join(bin, "none"))
 
-	var events int
-	s := NewKubeForwardService(t.TempDir(), func(string, any) { events++ })
+	var events atomic.Int32 // emitted from the supervising goroutine too
+	s := NewKubeForwardService(t.TempDir(), func(string, any) { events.Add(1) })
 	f, err := s.Start(context.Background(), KubeForwardSpec{Selection: kube.Selection{Context: "shop-prd"}, Kind: "service", Name: "argocd-server", RemotePort: 443})
 	if err != nil || f.LocalPort == 0 {
 		t.Fatalf("start = %+v, %v", f, err)
@@ -72,7 +73,7 @@ func TestKubeForwardRestarts(t *testing.T) {
 		t.Fatalf("kubectl called with %q", calls)
 	}
 	s.Stop(f.ID)
-	if len(s.List()) != 0 || events == 0 {
-		t.Fatalf("stop: %v, events %d", s.List(), events)
+	if len(s.List()) != 0 || events.Load() == 0 {
+		t.Fatalf("stop: %v, events %d", s.List(), events.Load())
 	}
 }

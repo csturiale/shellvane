@@ -128,3 +128,59 @@ func TestUserFileIsTrustedButNeverWritten(t *testing.T) {
 		t.Fatal("user known_hosts was modified")
 	}
 }
+
+// A changed key is refused; the user who knows why can replace the old one
+// with exactly the key that was refused, named by its fingerprint.
+func TestReplaceAChangedKey(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	app := filepath.Join(dir, "known_hosts")
+	user := filepath.Join(dir, "user_known_hosts")
+	old, other := newKey(t), newKey(t)
+	userLine := "[shop-prd]:2222 " + strings.TrimSpace(string(ssh.MarshalAuthorizedKey(old))) + "\n"
+	os.WriteFile(user, []byte(userLine), 0o600)
+	s := New(app, user)
+	asked := 0
+	cb, _ := s.Callback(ctx, answer(AcceptSave, &asked))
+	if err := cb("10.0.0.12:22", addr, old); err != nil { // another host, kept
+		t.Fatal(err)
+	}
+	if err := cb("[shop-prd]:2222", addr, old); err != nil {
+		t.Fatal(err)
+	}
+
+	renewed := newKey(t)
+	cb, _ = s.Callback(ctx, answer(AcceptSave, &asked))
+	if err := cb("[shop-prd]:2222", addr, renewed); errs.CodeOf(err) != ErrHostKeyChanged {
+		t.Fatalf("changed: %v", err)
+	}
+	// Only the key that was refused, for that host, can be trusted.
+	if _, err := s.Replace("shop-prd", 2222, ssh.FingerprintSHA256(other)); errs.CodeOf(err) != ErrNoChangedKey {
+		t.Fatalf("another key: %v", err)
+	}
+	if _, err := s.Replace("shop-prd", 22, ssh.FingerprintSHA256(renewed)); errs.CodeOf(err) != ErrNoChangedKey {
+		t.Fatalf("another port: %v", err)
+	}
+	inUser, err := s.Replace("shop-prd", 2222, ssh.FingerprintSHA256(renewed))
+	if err != nil || !inUser {
+		t.Fatalf("replace: %v, still in the user's file %v", err, inUser)
+	}
+	cb, _ = s.Callback(ctx, answer(Reject, &asked))
+	if err := cb("[shop-prd]:2222", addr, renewed); err != nil {
+		t.Fatalf("the new key must be trusted: %v", err)
+	}
+	if err := cb("10.0.0.12:22", addr, old); err != nil {
+		t.Fatalf("other hosts must be kept: %v", err)
+	}
+	data, _ := os.ReadFile(app)
+	if strings.Count(string(data), "shop-prd") != 1 {
+		t.Fatalf("the old key must be gone from the app's file:\n%s", data)
+	}
+	if b, _ := os.ReadFile(user); string(b) != userLine {
+		t.Fatal("the user's known_hosts was modified")
+	}
+	// Used once.
+	if _, err := s.Replace("shop-prd", 2222, ssh.FingerprintSHA256(renewed)); errs.CodeOf(err) != ErrNoChangedKey {
+		t.Fatalf("twice: %v", err)
+	}
+}

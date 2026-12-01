@@ -24,11 +24,11 @@ func TestTrzszPassesTerminalBytes(t *testing.T) {
 	}
 	p.Write([]byte("ls -la\r"))
 	deadline := time.Now().Add(2 * time.Second)
-	for inner.written.String() != "ls -la\r" && time.Now().Before(deadline) {
+	for inner.Written() != "ls -la\r" && time.Now().Before(deadline) {
 		time.Sleep(10 * time.Millisecond)
 	}
-	if inner.written.String() != "ls -la\r" {
-		t.Fatalf("input = %q", inner.written.String())
+	if inner.Written() != "ls -la\r" {
+		t.Fatalf("input = %q", inner.Written())
 	}
 }
 

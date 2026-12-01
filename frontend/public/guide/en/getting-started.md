@@ -4,6 +4,8 @@ On a new installation Shellvane opens a short tour: language, vault, importing y
 
 Shellvane keeps your servers, credentials and terminals in one place. This page takes you from an empty app to your first connection in a few minutes; every step links to the screen where you do it.
 
+On Windows the installer installs Shellvane for your user, in `%LOCALAPPDATA%\Programs\Shellvane`, without administrator rights; updates install the same way. A copy installed for all users by an older version (in Program Files) is removed first, with one Windows confirmation; your hosts, settings and vault stay.
+
 ## 1. Create the vault {#vault}
 
 The vault stores passwords, key passphrases, private keys and TOTP secrets, encrypted with a master password that never leaves your computer. You can use Shellvane without it, but then nothing secret is remembered.

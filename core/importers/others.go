@@ -215,6 +215,9 @@ func WinSCP(path string) (Result, error) {
 		}
 		kv := values[sec]
 		parts := splitPath(full)
+		if len(parts) == 0 {
+			continue // [Sessions\] with no name: nothing to import
+		}
 		name := parts[len(parts)-1]
 		switch kv["FSProtocol"] {
 		case "", "0", "1", "2": // SCP, SFTP (SCP fallback), SFTP

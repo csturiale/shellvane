@@ -238,3 +238,21 @@ app-settings-page .row > input[type='checkbox']:focus-visible {
     min-width: 0;
   }
 }
+
+/* "Find in the procedure": its box under the document bar (here: the
+   panel's stylesheet is at its size budget) and the marks it inserts in
+   the rendered text. */
+.filter.find {
+  margin-top: 6px;
+}
+
+mark.proc-hit {
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+  color: inherit;
+
+  &.current {
+    background: var(--accent);
+    color: var(--bg);
+  }
+}

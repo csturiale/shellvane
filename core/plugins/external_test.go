@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/csturiale/shellvane/core/errs"
@@ -63,7 +64,7 @@ func TestHelperPlugin(t *testing.T) {
 func writePlugin(t *testing.T, dir string, caps ...string) {
 	t.Helper()
 	m := Manifest{ID: "fake-cloud", Name: "Fake cloud", Version: "1.0.0", Protocol: 1, Capabilities: caps,
-		Command: []string{os.Args[0], "-test.run=^TestHelperPlugin$"}}
+		Command: []string{os.Args[0], "-test.run=^TestHelperPlugin$"}, Env: []string{"SHELLVANE_FAKE_*"}}
 	data, _ := json.Marshal(m)
 	os.MkdirAll(dir, 0o755)
 	os.WriteFile(filepath.Join(dir, ManifestFile), data, 0o644)
@@ -176,5 +177,27 @@ func TestInstallFromStore(t *testing.T) {
 	}
 	if err := Uninstall(root, "fake-cloud"); err != nil || fileExists(filepath.Join(root, "fake-cloud", ManifestFile)) {
 		t.Fatalf("uninstall: %v", err)
+	}
+}
+
+// An external plugin gets the basic variables and those it declares, not
+// the user's agents' sockets or cloud credentials.
+func TestPluginEnvironment(t *testing.T) {
+	environ := []string{"PATH=/usr/bin", "HOME=/home/alice", "LC_ALL=it_IT.UTF-8", "https_proxy=http://proxy.example.com:3128",
+		"SSH_AUTH_SOCK=/tmp/agent", "AWS_SECRET_ACCESS_KEY=x", "AWS_PROFILE=shop-prd", "KUBECONFIG=/k", "SystemRoot=C:\\Windows", "GITHUB_TOKEN=y"}
+	got := strings.Join(pluginEnv(environ, Manifest{}), " ")
+	for _, want := range []string{"PATH=/usr/bin", "HOME=/home/alice", "LC_ALL=it_IT.UTF-8", "https_proxy=", "SystemRoot=", "SHELLVANE_PLUGIN_PROTOCOL=1"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("%q missing from %q", want, got)
+		}
+	}
+	for _, leaked := range []string{"SSH_AUTH_SOCK", "AWS_", "KUBECONFIG", "GITHUB_TOKEN"} {
+		if strings.Contains(got, leaked) {
+			t.Errorf("%q passed without being asked: %q", leaked, got)
+		}
+	}
+	got = strings.Join(pluginEnv(environ, Manifest{Env: []string{"AWS_*", "KUBECONFIG"}}), " ")
+	if !strings.Contains(got, "AWS_PROFILE=shop-prd") || !strings.Contains(got, "AWS_SECRET_ACCESS_KEY=x") || !strings.Contains(got, "KUBECONFIG=/k") || strings.Contains(got, "GITHUB_TOKEN") {
+		t.Fatalf("declared: %q", got)
 	}
 }

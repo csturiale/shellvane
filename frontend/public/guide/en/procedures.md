@@ -9,7 +9,7 @@ Click **+** in the panel header and choose where the procedures are:
 - **Git repository**: the URL (`git@bitbucket.org:acme/runbooks.git` or `https://…`), optionally a branch and a folder inside the repository. Shellvane keeps a read-only copy, cloned with your own Git access (SSH key or credential helper, as in a terminal), and never writes back. **Update from the repository** fetches the latest version.
 - **Folder on this computer**: a folder of Markdown files, e.g. a clone you already keep up to date yourself.
 
-Every `.md` and `.markdown` file of the source is listed with its first heading as title; filter the list to find one. With several sources, a menu above the list switches between them.
+Every `.md` and `.markdown` file of the source is listed with its first heading as title; filter the list to find one. With several sources, a menu above the list switches between them. In an open procedure, **Find in the procedure** (also [[F]] with the panel focused) highlights every match, commands included, and shows how many there are: Enter and Shift+Enter, or the arrows, go from one to the next, Escape clears.
 
 ## Web pages {#web}
 

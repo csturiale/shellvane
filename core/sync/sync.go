@@ -30,6 +30,7 @@ import (
 	"golang.org/x/crypto/chacha20poly1305"
 
 	"github.com/csturiale/shellvane/core/errs"
+	"github.com/csturiale/shellvane/core/vault"
 )
 
 // Error codes.
@@ -111,7 +112,12 @@ func OpenKeyIn(ctx context.Context, st Store, passphrase string, kdf KDF) ([]byt
 	data, err := st.Get(ctx, "sync.json")
 	if errors.Is(err, os.ErrNotExist) {
 		info := folderInfo{Version: 1, Salt: make([]byte, 16), Time: kdf.Time, Memory: kdf.Memory, Threads: kdf.Threads}
-		rand.Read(info.Salt)
+		if !info.valid() {
+			return nil, errs.New(ErrCorrupt, errs.Params{"file": "sync.json"})
+		}
+		if _, err := rand.Read(info.Salt); err != nil {
+			return nil, err
+		}
 		key := derive(passphrase, info)
 		if info.Verifier, err = seal(key, []byte(verifierText)); err != nil {
 			return nil, err
@@ -131,7 +137,7 @@ func OpenKeyIn(ctx context.Context, st Store, passphrase string, kdf KDF) ([]byt
 		return nil, err
 	}
 	var info folderInfo
-	if err := json.Unmarshal(data, &info); err != nil || info.Version != 1 {
+	if err := json.Unmarshal(data, &info); err != nil || info.Version != 1 || !info.valid() {
 		return nil, errs.New(ErrCorrupt, errs.Params{"file": "sync.json"})
 	}
 	key := derive(passphrase, info)
@@ -139,6 +145,13 @@ func OpenKeyIn(ctx context.Context, st Store, passphrase string, kdf KDF) ([]byt
 		return nil, errs.New(ErrWrongPassphrase, nil)
 	}
 	return key, nil
+}
+
+// valid tells whether the folder's key parameters can be used: sync.json
+// is written by whoever can write the folder, and Argon2 panics (or
+// exhausts the memory) with parameters out of range.
+func (info folderInfo) valid() bool {
+	return len(info.Salt) >= 8 && vault.KDFParams{Time: info.Time, Memory: info.Memory, Threads: info.Threads}.Valid()
 }
 
 func derive(passphrase string, info folderInfo) []byte {

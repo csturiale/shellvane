@@ -166,3 +166,27 @@ func TestCredentials(t *testing.T) {
 		t.Fatalf("secret rows left behind: %d", n)
 	}
 }
+
+// Key parameters read from the database are checked before Argon2 runs:
+// out of range it would panic or exhaust the memory.
+func TestStoredKeyParametersAreChecked(t *testing.T) {
+	ctx := context.Background()
+	v := newVault(t)
+	if err := v.Setup(ctx, []byte("master-password")); err != nil {
+		t.Fatal(err)
+	}
+	v.Lock()
+	for _, q := range []string{
+		`UPDATE vault_meta SET kdf_threads = 0`,
+		`UPDATE vault_meta SET kdf_threads = 1, kdf_time = 0`,
+		`UPDATE vault_meta SET kdf_time = 1, kdf_memory = 4000000000`,
+	} {
+		if _, err := v.db.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+		wantCode(t, v.Unlock(ctx, []byte("master-password")), ErrCorrupt)
+	}
+	if (KDFParams{Time: 3, Memory: 64 * 1024, Threads: 4}) != DefaultKDF || !DefaultKDF.Valid() {
+		t.Fatal("the default parameters must be valid")
+	}
+}

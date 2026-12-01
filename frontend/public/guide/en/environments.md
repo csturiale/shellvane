@@ -71,7 +71,7 @@ Tick **personal** on a variable whose value belongs to each person, such as the 
 Next to each personal value, choose where it is remembered:
 
 - **Remember everywhere** (the default): the value is kept by name, and every environment, [snippet](shellvane:topic/snippets#variables) and [procedure](shellvane:topic/procedures#placeholders) that uses the same name gets it. Type `googleEmail` once and all your GKE environments have it.
-- **Only here**: this environment keeps its own value, which wins over the one used everywhere. Use it for a second account, e.g. `name@client.com` for one customer's clusters while the others keep `name@company.com`. Choosing **Remember everywhere** again drops it.
+- **Only here**: this environment keeps its own value, which wins over the one used everywhere. Use it for a second account, e.g. `alice@client.example` for one customer's clusters while the others keep `alice@example.com`. Choosing **Remember everywhere** again drops it.
 
 When environments use personal values you have not given yet (for example after joining a team), the panel lists them and **Fill them in** asks them all at once.
 

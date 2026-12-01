@@ -35,6 +35,14 @@ describe('procedure markdown', () => {
     expect(p.html).toContain('data-act="copy" data-i="2"');
   });
 
+  it('keeps the panel working through the sanitizer', () => {
+    const p = renderProcedure('[a](https://example.com "t") [b](other.md)\n\n```sh\nls\n```', 'x.md', labels);
+    expect(p.html).toContain('data-act="run" data-i="0"');
+    expect(p.html).toContain('class="doc-link" data-doc="other.md"');
+    expect(p.html).toMatch(/<a href="#"[^>]*data-doc/);
+    expect(p.html).not.toMatch(/ on[a-z]+=/i);
+  });
+
   it('strips prompts only from transcripts', () => {
     expect(commandOf('$ ls\n$ pwd\n', 'bash')).toBe('ls\npwd');
     expect(commandOf('echo $HOME\n', 'bash')).toBe('echo $HOME');

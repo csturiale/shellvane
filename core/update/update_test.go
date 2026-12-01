@@ -108,3 +108,26 @@ func TestCheckDownloadInstall(t *testing.T) {
 		t.Fatal("old version not removed")
 	}
 }
+
+// Several keys may be listed, for a rotation: a signature by any of them
+// is accepted, nothing else is.
+func TestSeveralReleaseKeys(t *testing.T) {
+	pubOld, privOld, _ := ed25519.GenerateKey(nil)
+	pubNew, privNew, _ := ed25519.GenerateKey(nil)
+	_, privOther, _ := ed25519.GenerateKey(nil)
+	b64 := base64.StdEncoding.EncodeToString
+	list := "# old key, dropped after 1.4\n" + b64(pubOld) + "\n\n" + b64(pubNew) + "  # new key\nnot-a-key\n"
+	keys := publicKeys(list)
+	if len(keys) != 2 {
+		t.Fatalf("keys = %d", len(keys))
+	}
+	data := []byte(`{"version":"1.5.0"}`)
+	for name, priv := range map[string]ed25519.PrivateKey{"old": privOld, "new": privNew} {
+		if !verifyWith(keys, data, []byte(b64(ed25519.Sign(priv, data))+"\n")) {
+			t.Errorf("%s key refused", name)
+		}
+	}
+	if verifyWith(keys, data, []byte(b64(ed25519.Sign(privOther, data)))) || verifyWith(nil, data, []byte(b64(ed25519.Sign(privNew, data)))) {
+		t.Fatal("a signature by another key was accepted")
+	}
+}

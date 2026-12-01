@@ -11,6 +11,7 @@ import (
 	"github.com/csturiale/shellvane/core/audit"
 	"github.com/csturiale/shellvane/core/automation"
 	"github.com/csturiale/shellvane/core/errs"
+	"github.com/csturiale/shellvane/core/guard"
 )
 
 // EventSessionTrigger reports a notify rule, an automatic response or a
@@ -155,6 +156,7 @@ func (s *SessionService) respond(sess *session, r automation.Rule, line string) 
 		return
 	}
 	go func() {
+		defer guard.Recover("automation response")
 		ctx := context.Background()
 		text, detail := r.Response, "typed "+quoteShort(r.Response)
 		if r.SecretScope != "" {
@@ -296,6 +298,7 @@ func (t *scriptTerminal) Secret(ctx context.Context, scope string) (string, erro
 // runScript types the startup script; failures are reported, the shell
 // stays usable.
 func (s *SessionService) runScript(sess *session, lines []string) {
+	defer guard.Recover("startup script")
 	steps, err := automation.ParseScript(lines)
 	if err == nil && len(steps) == 0 {
 		return

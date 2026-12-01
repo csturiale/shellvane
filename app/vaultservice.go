@@ -8,6 +8,7 @@ import (
 
 	"github.com/csturiale/shellvane/core/biometric"
 	"github.com/csturiale/shellvane/core/errs"
+	"github.com/csturiale/shellvane/core/guard"
 	"github.com/csturiale/shellvane/core/keychain"
 	"github.com/csturiale/shellvane/core/otp"
 	"github.com/csturiale/shellvane/core/vault"
@@ -77,6 +78,7 @@ func (s *VaultService) SetAutoLock(minutes int, onSleep bool) {
 // watchSleep notices suspends: the wall clock moves on while the
 // monotonic clock (which stops during sleep on most systems) does not.
 func (s *VaultService) watchSleep(every time.Duration) {
+	defer guard.Recover("vault sleep watch")
 	prev := time.Now()
 	for range time.Tick(every) {
 		now := time.Now()

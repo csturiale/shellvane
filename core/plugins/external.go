@@ -33,6 +33,49 @@ const (
 
 var validID = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{1,63}$`)
 
+// validEnvName is a variable name, or a prefix ending with * (AWS_*).
+var validEnvName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*\*?$`)
+
+// baseEnv are the variables every external plugin gets: what programs need
+// to find themselves, the user's folders, the locale and the proxies (also
+// the Windows ones). Upper case; Windows names are matched in any case.
+var baseEnv = []string{
+	"PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LANGUAGE", "LC_*", "TZ", "TERM",
+	"TMPDIR", "TEMP", "TMP", "XDG_*",
+	"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY",
+	"SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "COMSPEC", "PATHEXT", "APPDATA", "LOCALAPPDATA",
+	"USERPROFILE", "USERNAME", "HOMEDRIVE", "HOMEPATH", "PROGRAMDATA", "PROGRAMFILES*", "PROGRAMW6432",
+	"NUMBER_OF_PROCESSORS", "PROCESSOR_*", "OS",
+}
+
+// pluginEnv is the environment an external plugin runs with: the basic
+// variables of environ and those its manifest names.
+func pluginEnv(environ []string, m Manifest) []string {
+	patterns := append(append([]string(nil), baseEnv...), m.Env...)
+	match := func(name string) bool {
+		upper := strings.ToUpper(name)
+		for _, p := range patterns {
+			p = strings.ToUpper(p)
+			if prefix, ok := strings.CutSuffix(p, "*"); ok {
+				if strings.HasPrefix(upper, prefix) {
+					return true
+				}
+			} else if upper == p {
+				return true
+			}
+		}
+		return false
+	}
+	var out []string
+	for _, kv := range environ {
+		name, _, ok := strings.Cut(kv, "=")
+		if ok && name != "" && match(name) {
+			out = append(out, kv)
+		}
+	}
+	return append(out, "SHELLVANE_PLUGIN_PROTOCOL=1")
+}
+
 // External is a plugin run as a program speaking JSON-RPC 2.0 on stdin and
 // stdout, one message per line (docs/adr/0003-plugins.md). Shellvane starts
 // it for each call: it answers, may ask Shellvane to run commands on the
@@ -79,6 +122,11 @@ func ReadManifest(dir string) (Manifest, error) {
 	for _, c := range m.Capabilities {
 		if c != CapInventory && c != CapCredentials && c != CapPanel && c != CapActions {
 			return bad("capabilities: " + c)
+		}
+	}
+	for _, e := range m.Env {
+		if !validEnvName.MatchString(e) {
+			return bad("env: " + e)
 		}
 	}
 	m.BuiltIn = false
@@ -178,7 +226,7 @@ func (p *External) call(ctx context.Context, capability, method string, params a
 	}
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Dir = p.dir
-	cmd.Env = append(os.Environ(), "SHELLVANE_PLUGIN_PROTOCOL=1")
+	cmd.Env = pluginEnv(os.Environ(), p.manifest)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return err

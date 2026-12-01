@@ -260,10 +260,17 @@ func (s *PluginService) SaveConfig(ctx context.Context, cfg plugins.Config, secr
 			cfg.GroupID, cfg.LastSync = old.GroupID, old.LastSync
 		}
 	}
+	// The vault is checked before anything is saved: a configuration saved
+	// without its password would look complete, and saved again once the
+	// vault is unlocked (the UI retries) it would be a second copy.
 	for key, value := range secrets {
-		if value != "" && secret[key] && s.vault == nil {
-			return PluginConfig{}, errs.New(vault.ErrNotSetUp, nil)
+		if value == "" || !secret[key] {
+			continue
 		}
+		if err := s.vaultReady(ctx); err != nil {
+			return PluginConfig{}, err
+		}
+		break
 	}
 	saved, err := s.configs.Save(ctx, cfg)
 	if err != nil {
@@ -279,6 +286,26 @@ func (s *PluginService) SaveConfig(ctx context.Context, cfg plugins.Config, secr
 		}
 	}
 	return s.view(ctx, saved), nil
+}
+
+// vaultReady fails with vault.notSetUp when there is no vault to keep a
+// secret in, and with vault.locked (which the UI answers by unlocking it)
+// when it is closed.
+func (s *PluginService) vaultReady(ctx context.Context) error {
+	if s.vault == nil {
+		return errs.New(vault.ErrNotSetUp, nil)
+	}
+	state, err := s.vault.State(ctx)
+	if err != nil {
+		return err
+	}
+	switch state {
+	case vault.StateNotSetUp:
+		return errs.New(vault.ErrNotSetUp, nil)
+	case vault.StateLocked:
+		return errs.New(vault.ErrLocked, nil)
+	}
+	return nil
 }
 
 // DeleteConfig removes a configuration and its secrets; the hosts it

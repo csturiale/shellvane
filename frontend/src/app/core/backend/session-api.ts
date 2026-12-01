@@ -66,6 +66,12 @@ export class SessionApi {
   answer(promptId: string, answer: PromptAnswer): Promise<void> {
     return SessionService.Answer(promptId, answer);
   }
+  /** Trusts the changed host key with this fingerprint; true when the
+   * user's own known_hosts still lists an old key for the host. */
+  replaceHostKey(host: string, port: number, fingerprint: string): Promise<boolean> {
+    return SessionService.ReplaceHostKey(host, port, fingerprint);
+  }
+
   pause(id: string): Promise<void> {
     return SessionService.Pause(id);
   }

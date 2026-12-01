@@ -385,6 +385,24 @@ func TestCyberArkPVWABrowserSignIn(t *testing.T) {
 	}
 	delete(s, "webLoginIn")
 
+	// The window stays on the web app without a session the API takes: it
+	// is closed after a moment, with the reason, instead of waiting for the
+	// sign-in's timeout.
+	resetPVWA()
+	ctx = plugins.WithWebLogin(context.Background(), func(c context.Context, _, _, _ string, accept func(map[string]string) bool) error {
+		accept(map[string]string{"l:lang": "en-US-language-setting"})
+		select {
+		case <-c.Done():
+			return errs.Wrap(c.Err(), plugins.ErrCommand, nil)
+		case <-time.After(5 * time.Second):
+			return errs.New(plugins.ErrCommand, errs.Params{"command": "sign-in", "detail": "timed out"})
+		}
+	})
+	started := time.Now()
+	if _, err := (CyberArk{WebAppGrace: 50 * time.Millisecond}).Credentials(ctx, s, web); err == nil || !strings.Contains(err.Error(), "web app") || time.Since(started) > 3*time.Second {
+		t.Fatalf("left on the web app: %v after %v", err, time.Since(started))
+	}
+
 	// Closed window or no session found: an error, nothing kept.
 	resetPVWA()
 	ctx = plugins.WithWebLogin(context.Background(), signIn(map[string]string{"l:x": "not-a-token-at-all-really"}))
@@ -407,5 +425,36 @@ func TestTokenCandidates(t *testing.T) {
 	want := []string{"quoted-token-0123456789", "nested-token-0123456789"}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("candidates = %v", got)
+	}
+}
+
+// The sign-in page's user name and password go to the window, for the
+// PVWA's host, the sign-in page's and the listed identity providers only.
+func TestCyberArkWebLoginFill(t *testing.T) {
+	if f := webLoginFill(map[string]string{"url": "https://vault.example.com"}, "https://vault.example.com/x"); !f.Empty() {
+		t.Fatalf("nothing set, nothing to fill: %+v", f)
+	}
+	s := map[string]string{
+		"url":              "https://vault.example.com:8443",
+		"webLoginUser":     " alice@example.com ",
+		"webLoginPassword": "pw",
+		"webLoginHosts":    "login.example.com, https://idp.example.org/saml ; *.evil.example ;LOGIN.example.com",
+	}
+	f := webLoginFill(s, "https://sso.example.com/PasswordVault/v10/logon/saml")
+	want := []string{"vault.example.com", "sso.example.com", "login.example.com", "idp.example.org"}
+	if f.User != "alice@example.com" || f.Password != "pw" || strings.Join(f.Hosts, ",") != strings.Join(want, ",") {
+		t.Fatalf("fill = %+v", f)
+	}
+
+	resetPVWA()
+	var got plugins.LoginFill
+	ctx := plugins.WithWebLogin(context.Background(), func(c context.Context, _, _, _ string, accept func(map[string]string) bool) error {
+		got = plugins.LoginFillOf(c)
+		return errs.New(plugins.ErrCommand, errs.Params{"command": "sign-in", "detail": "closed"})
+	})
+	s["authMethod"] = "SAML"
+	CyberArk{}.Credentials(ctx, s, plugins.Target{Hostname: "web", User: "deploy"})
+	if got.Password != "pw" || strings.Join(got.Hosts, ",") != "vault.example.com,login.example.com,idp.example.org" {
+		t.Fatalf("the window got %+v", got)
 	}
 }

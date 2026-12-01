@@ -9,7 +9,7 @@ Fai clic su **+** nell'intestazione del pannello e scegli dove sono le procedure
 - **Repository Git**: l'URL (`git@bitbucket.org:acme/runbooks.git` o `https://…`), facoltativamente un branch e una cartella del repository. Shellvane tiene una copia in sola lettura, clonata con il tuo accesso Git (chiave SSH o credential helper, come in un terminale), e non scrive mai nulla. **Aggiorna dal repository** scarica l'ultima versione.
 - **Cartella di questo computer**: una cartella di file Markdown, ad esempio un clone che tieni già aggiornato tu.
 
-Tutti i file `.md` e `.markdown` della sorgente sono elencati con il primo titolo come nome; filtra l'elenco per trovarne uno. Con più sorgenti, un menu sopra l'elenco passa dall'una all'altra.
+Tutti i file `.md` e `.markdown` della sorgente sono elencati con il primo titolo come nome; filtra l'elenco per trovarne uno. Con più sorgenti, un menu sopra l'elenco passa dall'una all'altra. In una procedura aperta, **Cerca nella procedura** (anche [[F]] con il focus nel pannello) evidenzia tutti i risultati, comandi compresi, e ne mostra il numero: Invio e Maiusc+Invio, o le frecce, passano dall'uno all'altro, Esc cancella la ricerca.
 
 ## Pagine web {#web}
 

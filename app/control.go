@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/csturiale/shellvane/core/errs"
+	"github.com/csturiale/shellvane/core/guard"
 	"github.com/csturiale/shellvane/core/hosts"
 	"github.com/csturiale/shellvane/core/procedures"
 	"github.com/csturiale/shellvane/core/sshengine"
@@ -121,6 +122,7 @@ func (c *Control) Listen(dataDir string) error {
 	}
 	c.ln = ln
 	go func() {
+		defer guard.Recover("control listener")
 		for {
 			conn, err := ln.Accept()
 			if err != nil {
@@ -140,6 +142,7 @@ func (c *Control) Close() {
 }
 
 func (c *Control) serve(conn net.Conn) {
+	defer guard.Recover("control connection")
 	defer conn.Close()
 	var req ControlRequest
 	if err := json.NewDecoder(bufio.NewReader(conn)).Decode(&req); err != nil {

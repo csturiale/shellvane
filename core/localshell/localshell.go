@@ -12,6 +12,7 @@ import (
 	pty "github.com/aymanbagabas/go-pty"
 
 	"github.com/csturiale/shellvane/core/errs"
+	"github.com/csturiale/shellvane/core/guard"
 )
 
 // ErrStart reports a shell that could not be started.
@@ -64,6 +65,7 @@ func Start(o Options) (*Shell, error) {
 	}
 	s := &Shell{pty: p, cmd: cmd, done: make(chan struct{})}
 	go func() {
+		defer guard.Recover("local shell wait")
 		err := cmd.Wait()
 		s.code = exitCode(err)
 		// Our copy of the terminal end kept it open for resizing; closing it

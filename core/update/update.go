@@ -48,11 +48,48 @@ const (
 // made with "shellvane-release keygen". It is not secret. While the file is
 // empty, builds never update.
 //
+// The file may list several keys, one per line ("#" starts a comment): a
+// signature by any of them is accepted. To rotate the key, a release lists
+// the new key next to the old one; once every app has that release, the
+// manifests are signed with the new key and a later release drops the old.
+//
 //go:embed release.pub
 var releaseKey string
 
-// PublicKey verifies manifests.
+// PublicKey verifies manifests: one or more keys, one per line.
 var PublicKey = strings.TrimSpace(releaseKey)
+
+// publicKeys decodes the keys of list (see releaseKey), skipping comments
+// and lines that are not an ed25519 public key.
+func publicKeys(list string) []ed25519.PublicKey {
+	var out []ed25519.PublicKey
+	for _, line := range strings.Split(list, "\n") {
+		if i := strings.IndexByte(line, '#'); i >= 0 {
+			line = line[:i]
+		}
+		for _, field := range strings.Fields(line) {
+			key, err := base64.StdEncoding.DecodeString(field)
+			if err == nil && len(key) == ed25519.PublicKeySize {
+				out = append(out, ed25519.PublicKey(key))
+			}
+		}
+	}
+	return out
+}
+
+// verifyWith tells whether sig is a signature of data by one of keys.
+func verifyWith(keys []ed25519.PublicKey, data, sigText []byte) bool {
+	sig, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(sigText)))
+	if err != nil {
+		return false
+	}
+	for _, k := range keys {
+		if ed25519.Verify(k, data, sig) {
+			return true
+		}
+	}
+	return false
+}
 
 // ManifestURL is the manifest of the latest full release of the public
 // repository ("latest" never points at a pre-release); the signature is at
@@ -103,21 +140,13 @@ func NewChecker() *Checker {
 // Verify tells whether sigText (base64, as shellvane-release sign writes it)
 // is the project's signature of data. Also used for the plugin store index.
 func Verify(data, sigText []byte) bool {
-	key, err := base64.StdEncoding.DecodeString(PublicKey)
-	if err != nil || len(key) != ed25519.PublicKeySize {
-		return false
-	}
-	sig, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(sigText)))
-	return err == nil && ed25519.Verify(ed25519.PublicKey(key), data, sig)
+	return verifyWith(publicKeys(PublicKey), data, sigText)
 }
 
 // Latest fetches the manifest and verifies its signature.
 func (c *Checker) Latest(ctx context.Context) (Manifest, error) {
-	if c.PublicKey == "" {
-		return Manifest{}, errs.New(ErrDisabled, nil)
-	}
-	key, err := base64.StdEncoding.DecodeString(c.PublicKey)
-	if err != nil || len(key) != ed25519.PublicKeySize {
+	keys := publicKeys(c.PublicKey)
+	if len(keys) == 0 {
 		return Manifest{}, errs.New(ErrDisabled, nil)
 	}
 	body, err := c.get(ctx, c.URL, maxManifest)
@@ -132,8 +161,7 @@ func (c *Checker) Latest(ctx context.Context) (Manifest, error) {
 	if err != nil {
 		return Manifest{}, err
 	}
-	sig, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(sigText)))
-	if err != nil || !ed25519.Verify(ed25519.PublicKey(key), body, sig) {
+	if !verifyWith(keys, body, sigText) {
 		return Manifest{}, errs.New(ErrSignature, nil)
 	}
 	var m Manifest

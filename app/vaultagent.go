@@ -12,6 +12,7 @@ import (
 	"golang.org/x/crypto/ssh/agent"
 
 	"github.com/csturiale/shellvane/core/errs"
+	"github.com/csturiale/shellvane/core/guard"
 	"github.com/csturiale/shellvane/core/keys"
 	"github.com/csturiale/shellvane/core/sshengine"
 )
@@ -46,6 +47,7 @@ func (s *KeyService) StartAgent(ctx context.Context) (AgentStatus, error) {
 	}
 	s.agent.ln = ln
 	go func() {
+		defer guard.Recover("vault agent listener")
 		for {
 			conn, err := ln.Accept()
 			if err != nil {
@@ -54,6 +56,7 @@ func (s *KeyService) StartAgent(ctx context.Context) (AgentStatus, error) {
 			// "Allow for this connection" lasts as long as the program's connection.
 			ag := sshengine.NewConfirmingAgent(&vaultAgent{repo: s.repo}, s.confirmSign)
 			go func() {
+				defer guard.Recover("vault agent connection")
 				defer conn.Close()
 				agent.ServeAgent(ag, conn)
 			}()

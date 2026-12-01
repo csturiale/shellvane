@@ -2,7 +2,9 @@
 //
 // Shellvane keeps its own known_hosts file and also reads the user's
 // ~/.ssh/known_hosts, without ever writing to it. Unknown keys are confirmed
-// by the user (trust on first use); a changed key is always refused.
+// by the user (trust on first use); a changed key is always refused. The
+// user can then replace it (Replace), knowing why it changed: only the key
+// that was refused, named by its fingerprint, can take the old one's place.
 package knownhosts
 
 import (
@@ -15,7 +17,9 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 	xknownhosts "golang.org/x/crypto/ssh/knownhosts"
@@ -27,7 +31,18 @@ import (
 const (
 	ErrHostKeyChanged  errs.Code = "ssh.hostKeyChanged"
 	ErrHostKeyRejected errs.Code = "ssh.hostKeyRejected"
+	// ErrNoChangedKey: Replace was asked for a key that no connection has
+	// presented (or not in the last changedKeyTTL).
+	ErrNoChangedKey errs.Code = "ssh.noChangedKey"
 )
+
+// changedKeyTTL is how long a refused key can be accepted with Replace.
+const changedKeyTTL = 30 * time.Minute
+
+type changedKey struct {
+	key  ssh.PublicKey
+	seen time.Time
+}
 
 // Decision is the user's answer to an unknown host key.
 type Decision int
@@ -53,13 +68,17 @@ type Confirm func(ctx context.Context, key UnknownKey) (Decision, error)
 type Store struct {
 	appFile   string
 	userFiles []string
-	mu        sync.Mutex // serializes appends to appFile
+	mu        sync.Mutex // serializes writes to appFile
+
+	changedMu sync.Mutex
+	changed   map[string]changedKey // "host:port fingerprint" → key refused as changed
+	now       func() time.Time
 }
 
 // New returns a Store that writes to appFile and also trusts userFiles.
 // Missing files are fine.
 func New(appFile string, userFiles ...string) *Store {
-	return &Store{appFile: appFile, userFiles: userFiles}
+	return &Store{appFile: appFile, userFiles: userFiles, changed: map[string]changedKey{}, now: time.Now}
 }
 
 // DefaultUserFiles returns ~/.ssh/known_hosts when the home directory is known.
@@ -88,7 +107,10 @@ func (s *Store) Callback(ctx context.Context, confirm Confirm) (ssh.HostKeyCallb
 		}
 		host, port := splitHostPort(hostname)
 		if len(keyErr.Want) > 0 {
-			// Known host, different key: possible man-in-the-middle.
+			// Known host, different key: possible man-in-the-middle. The key
+			// is kept for a while, so that the user who knows why it changed
+			// can replace the old one with exactly this one.
+			s.remember(host, port, key)
 			return errs.New(ErrHostKeyChanged, errs.Params{
 				"host":        host,
 				"port":        port,
@@ -206,4 +228,112 @@ func algorithmsFor(keyType string) []string {
 	default:
 		return []string{keyType}
 	}
+}
+
+func changedID(host string, port int, fingerprint string) string {
+	return xknownhosts.Normalize(net.JoinHostPort(host, strconv.Itoa(port))) + " " + fingerprint
+}
+
+func (s *Store) remember(host string, port int, key ssh.PublicKey) {
+	s.changedMu.Lock()
+	defer s.changedMu.Unlock()
+	now := s.now()
+	for id, c := range s.changed {
+		if now.Sub(c.seen) > changedKeyTTL {
+			delete(s.changed, id)
+		}
+	}
+	s.changed[changedID(host, port, ssh.FingerprintSHA256(key))] = changedKey{key: key, seen: now}
+}
+
+// Replace trusts the key with this fingerprint that host:port presented
+// when it was refused as changed, in place of the keys Shellvane had for
+// it. Keys in the user's own known_hosts are not touched (Shellvane never
+// writes there); the new key is accepted all the same. stillInUserFile tells
+// that the user's file still lists an old key for the host.
+func (s *Store) Replace(host string, port int, fingerprint string) (stillInUserFile bool, err error) {
+	id := changedID(host, port, fingerprint)
+	s.changedMu.Lock()
+	c, ok := s.changed[id]
+	if ok && s.now().Sub(c.seen) > changedKeyTTL {
+		ok = false
+	}
+	delete(s.changed, id)
+	s.changedMu.Unlock()
+	if !ok {
+		return false, errs.New(ErrNoChangedKey, errs.Params{"host": host, "port": port})
+	}
+	addr := xknownhosts.Normalize(net.JoinHostPort(host, strconv.Itoa(port)))
+	if err := s.forget(addr); err != nil {
+		return false, err
+	}
+	if err := s.add(addr, c.key); err != nil {
+		return false, err
+	}
+	for _, f := range s.userFiles {
+		if lists(f, addr) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// forget removes the lines of addr (normalized) from the app's file.
+func (s *Store) forget(addr string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	data, err := os.ReadFile(s.appFile)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var kept []string
+	for _, line := range strings.Split(string(data), "\n") {
+		if line != "" && !lineHosts(line, addr) {
+			kept = append(kept, line)
+		}
+	}
+	out := strings.Join(kept, "\n")
+	if out != "" {
+		out += "\n"
+	}
+	tmp := s.appFile + ".tmp"
+	if err := os.WriteFile(tmp, []byte(out), 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, s.appFile)
+}
+
+// lineHosts tells whether a known_hosts line names addr (plain patterns,
+// as Shellvane writes them; hashed lines are kept).
+func lineHosts(line, addr string) bool {
+	fields := strings.Fields(line)
+	if len(fields) < 2 || strings.HasPrefix(fields[0], "#") {
+		return false
+	}
+	hosts := fields[0]
+	if strings.HasPrefix(hosts, "@") && len(fields) > 2 {
+		hosts = fields[1]
+	}
+	for _, h := range strings.Split(hosts, ",") {
+		if h == addr {
+			return true
+		}
+	}
+	return false
+}
+
+func lists(file, addr string) bool {
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return false
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		if lineHosts(line, addr) {
+			return true
+		}
+	}
+	return false
 }

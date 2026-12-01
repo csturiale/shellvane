@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"golang.org/x/crypto/ssh"
+
+	"github.com/csturiale/shellvane/core/guard"
 )
 
 // x11Proto is the only X authorization protocol forwarded.
@@ -66,6 +68,7 @@ func (x *X11) Request(client *ssh.Client, session *ssh.Session) error {
 }
 
 func (x *X11) serve(chans <-chan ssh.NewChannel) {
+	defer guard.Recover("x11 channels")
 	if chans == nil {
 		return // already served by another session of this connection
 	}
@@ -75,6 +78,7 @@ func (x *X11) serve(chans <-chan ssh.NewChannel) {
 }
 
 func (x *X11) handle(nc ssh.NewChannel) {
+	defer guard.Recover("x11 channel")
 	ch, reqs, err := nc.Accept()
 	if err != nil {
 		return

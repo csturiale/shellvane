@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"golang.org/x/crypto/ssh"
+
+	"github.com/csturiale/shellvane/core/guard"
 )
 
 // Pool shares one SSH connection among the sessions to the same target, like
@@ -92,6 +94,7 @@ func (p *Pool) release(key string, e *poolEntry) {
 // watch forgets a connection as soon as it dies, so the next Acquire dials
 // again instead of handing out a dead client.
 func (p *Pool) watch(key string, e *poolEntry) {
+	defer guard.Recover("ssh pool watch")
 	e.client.Wait()
 	p.mu.Lock()
 	if p.entries[key] == e {
@@ -107,12 +110,14 @@ func KeepAlive(client *ssh.Client, interval time.Duration, maxMissed int) {
 		return
 	}
 	go func() {
+		defer guard.Recover("ssh keepalive")
 		t := time.NewTicker(interval)
 		defer t.Stop()
 		missed := 0
 		for range t.C {
 			done := make(chan error, 1)
 			go func() {
+				defer guard.Recover("ssh keepalive request")
 				_, _, err := client.SendRequest("keepalive@openssh.com", true, nil)
 				done <- err
 			}()

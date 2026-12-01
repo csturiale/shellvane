@@ -55,6 +55,12 @@ type Manifest struct {
 	BuiltIn  bool     `json:"builtIn"`
 	Protocol int      `json:"protocol,omitempty"` // external plugins: 1
 	Command  []string `json:"command,omitempty"`  // external plugins: argv
+	// Env names the environment variables an external plugin needs besides
+	// the basic ones (PATH, HOME, locale, temporary and system folders,
+	// proxies), for example AWS_PROFILE or KUBECONFIG; a trailing * takes
+	// every variable with that prefix (AWS_*). The others are not passed:
+	// the user's environment holds agents' sockets and cloud credentials.
+	Env []string `json:"env,omitempty"`
 }
 
 // Has tells whether the plugin offers a capability.

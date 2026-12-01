@@ -49,6 +49,8 @@ export class PluginsView {
   protected readonly busy = signal(false);
   protected readonly message = signal<string | null>(null);
   protected readonly error = signal<string | null>(null);
+  /** The last save needed a vault that does not exist yet. */
+  protected readonly vaultMissing = signal(false);
   protected readonly deleting = signal<PluginConfig | null>(null);
 
   protected readonly removing = signal<PluginInfo | null>(null);
@@ -286,6 +288,12 @@ export class PluginsView {
   private clear(): void {
     this.message.set(null);
     this.error.set(null);
+    this.vaultMissing.set(false);
+  }
+
+  /** Opens Settings, where the vault is created. */
+  protected openVaultSettings(): void {
+    this.nav.view.set('settings');
   }
 
   private showError(err: unknown): void {
@@ -297,5 +305,7 @@ export class PluginsView {
       params['key'] = this.text(this.plugin(), setting.label);
     }
     this.error.set(this.transloco.translate(e.key, params));
+    // A password cannot be kept without a vault: say where to create it.
+    this.vaultMissing.set(e.key === 'errors.vault.notSetUp');
   }
 }

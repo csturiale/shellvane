@@ -18,6 +18,7 @@ import (
 
 	"github.com/csturiale/shellvane/core/automation"
 	"github.com/csturiale/shellvane/core/errs"
+	"github.com/csturiale/shellvane/core/guard"
 	"github.com/csturiale/shellvane/core/kube"
 	"github.com/csturiale/shellvane/core/localshell"
 	"github.com/csturiale/shellvane/core/netproxy"
@@ -86,6 +87,31 @@ type LocalOptions struct {
 // method so that Wails does not expose it as a binding.
 func EnableLocal(s *SessionService, dataDir string) {
 	s.dataDir = dataDir
+}
+
+// RemoveStaleKubeFiles deletes the kubectl files that panes and port
+// forwards left in dataDir/kube when the app did not close them (a crash,
+// a forced quit). It runs when the services start (KubeForwardService's
+// ServiceStartup): in the one running instance (a second launch exits
+// before), before any window, pane or forward opens; those restored write
+// theirs again. Only files Shellvane wrote (their first line says so) are
+// removed.
+func RemoveStaleKubeFiles(dataDir string) {
+	dir := filepath.Join(dataDir, "kube")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".yaml") {
+			continue
+		}
+		path := filepath.Join(dir, e.Name())
+		data, err := os.ReadFile(path)
+		if err == nil && strings.HasPrefix(string(data), kube.OverlayHeader) {
+			os.Remove(path)
+		}
+	}
 }
 
 // LocalShells lists the shells of this computer.
@@ -160,6 +186,7 @@ func (s *SessionService) OpenLocal(ctx context.Context, cols, rows int, opts Loc
 
 	s.emit(EventSessionState, SessionState{ID: sess.id, State: StateConnecting})
 	go func() {
+		defer guard.Recover("local terminal")
 		defer close(sess.ready)
 		sh, err := localshell.Start(localshell.Options{Program: program, Dir: opts.Dir, Env: env, Cols: cols, Rows: rows})
 		if err != nil {

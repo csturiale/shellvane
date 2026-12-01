@@ -145,7 +145,8 @@
       "cloudTool": "{{tool}} non è installato su questo computer (serve all'accesso cloud dell'host).",
       "cloudSetting": "Le impostazioni dell'accesso cloud non sono valide ({{value}}).",
       "cloudFailed": "{{tool}} non è riuscito ad aprire la connessione: {{detail}}",
-      "kerberos": "L'accesso Kerberos non è riuscito: {{detail}}"
+      "kerberos": "L'accesso Kerberos non è riuscito: {{detail}}",
+      "noChangedKey": "La chiave presentata da {{host}} non è più disponibile: connettiti di nuovo, poi fidati della nuova chiave."
     },
     "session": {
       "notFound": "La sessione non esiste più.",
@@ -790,7 +791,14 @@
     "unlockKeychain": "Sblocca con il portachiavi di sistema",
     "unlockToSave": "Password principale (sblocca il vault per salvarla)",
     "createVaultHint": "Il vault conserva le password cifrate su questo computer. Scegli una password principale di almeno 8 caratteri.",
-    "pasteAlways": "Incolla, non chiedere più"
+    "pasteAlways": "Incolla, non chiedere più",
+    "changedKey": {
+      "replace": "Fidati della nuova chiave…",
+      "title": "Fidarsi della nuova chiave di {{host}}?",
+      "message": "Il server ora presenta {{fingerprint}} invece di {{expected}}. Fallo solo se sai perché la chiave è cambiata (server reinstallato o chiavi rinnovate) e hai verificato la nuova impronta con il suo amministratore: altrimenti qualcuno potrebbe intercettare la connessione.",
+      "confirm": "Fidati della nuova chiave",
+      "userFile": "Il tuo ~/.ssh/known_hosts contiene ancora la vecchia chiave di questo host: Shellvane non lo modifica, ma gli altri client SSH rifiuteranno il server finché non togli quella riga (ssh-keygen -R)."
+    }
   },
   "vault": {
     "title": "Vault",
@@ -1564,7 +1572,7 @@
     "secretAddress": "Indirizzo dell’account nel vault (facoltativo)",
     "secretUser": "Utente dell’account nel vault (es. a123456)",
     "secretSafe": "Safe o cartella (facoltativa, sostituisce quella del plugin)",
-    "secretHint": "L’account come è registrato nel vault (utente e Safe; l’indirizzo solo se più account hanno lo stesso utente), non per forza quello con cui accedi: metti l’email di accesso nel comando di login, ad esempio gcloud auth login nome@azienda.com. Quando parte il login, Shellvane legge la password dell’account dal plugin delle credenziali scelto (accedendo se serve, con il suo MFA) e la copia negli appunti per {{seconds}} secondi, da incollare nella pagina di accesso. La password non viene mai salvata né mostrata. Anche qui funzionano le variabili.",
+    "secretHint": "L’account come è registrato nel vault (utente e Safe; l’indirizzo solo se più account hanno lo stesso utente), non per forza quello con cui accedi: metti l’email di accesso nel comando di login, ad esempio gcloud auth login alice@example.com. Quando parte il login, Shellvane legge la password dell’account dal plugin delle credenziali scelto (accedendo se serve, con il suo MFA) e la copia negli appunti per {{seconds}} secondi, da incollare nella pagina di accesso. La password non viene mai salvata né mostrata. Anche qui funzionano le variabili.",
     "secretCopied": "Password di {{user}} copiata negli appunti per {{seconds}} secondi: incollala nella pagina di accesso.",
     "privateBrowser": "Apri la pagina di accesso in una finestra privata",
     "privateBrowserHint": "Per i login che aprono il browser (gcloud, az, aws sso): la pagina si apre in una finestra in incognito, InPrivate o privata, così una sessione Google o Microsoft già aperta nel browser non accede con l’account sbagliato. Safari non ha una finestra privata apribile in questo modo.",
@@ -1977,6 +1985,9 @@
     "result": "{{added}} aggiunti, {{updated}} aggiornati, {{removed}} rimossi, {{skipped}} saltati.",
     "missing": "Serve {{tools}}: installalo e verifica che sia nel PATH.",
     "secretSet": "Salvato nel vault (lascia vuoto per mantenerlo)",
+    "vaultNeeded": "Le password sono custodite nel vault di Shellvane: crea il vault (Impostazioni › Vault), poi salva di nuovo.",
+    "openVaultSettings": "Apri le impostazioni",
+    "env": "variabili d’ambiente che legge: {{names}}",
     "secretHint": "Conservato nel vault",
     "syncHint": "I campi segreti sono conservati nel vault, che deve essere sbloccato. Un aggiornamento mantiene ciò che cambi sugli host (preferiti, chiavi, colori), aggiorna nome, indirizzo, utente e porta dalla sorgente e rimuove gli host spariti.",
     "capabilities": {
@@ -2053,7 +2064,10 @@
       "cyberarkOtpMode": "Codice (RADIUS): challenge, oppure append alla password",
       "cyberarkOtpDelimiter": "Separatore per la modalità append",
       "cyberarkWebLogin": "Pagina di accesso (SAML/OIDC, facoltativa)",
-      "cyberarkWebLoginIn": "Accesso SAML/OIDC in: window (finestra dell’app), browser (il tuo predefinito), o un browser per nome: safari, edge, chrome, firefox, brave"
+      "cyberarkWebLoginIn": "Accesso SAML/OIDC in: window (finestra dell’app), browser (il tuo predefinito), o un browser per nome: safari, edge, chrome, firefox, brave",
+      "cyberarkWebLoginUser": "Utente della pagina di accesso (compilato nella finestra dell’app)",
+      "cyberarkWebLoginPassword": "Password della pagina di accesso (custodita nel vault, compilata nella finestra dell’app)",
+      "cyberarkWebLoginHosts": "Compila anche su questi host (provider di identità, separati da virgola)"
     },
     "panel": {
       "open": "Docker, servizi e log",
@@ -2245,6 +2259,11 @@
     "noDocs": "Nessun file Markdown in questa sorgente.",
     "loading": "Caricamento…",
     "filter": "Filtra le procedure",
+    "find": "Cerca nella procedura",
+    "findCount": "{{n}} di {{total}}",
+    "findNone": "Nessun risultato",
+    "findPrev": "Risultato precedente (Maiusc+Invio)",
+    "findNext": "Risultato successivo (Invio)",
     "back": "Torna all’elenco",
     "paste": "Incolla",
     "run": "Esegui",

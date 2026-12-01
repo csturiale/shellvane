@@ -31,6 +31,11 @@ Unicode true
 ## !define REQUEST_EXECUTION_LEVEL "admin"            # Default "admin"  see also https://nsis.sourceforge.io/Docs/Chapter4.html
 ## !define WAILS_INSTALL_SCOPE     "user"             # Default "machine" - set to "user" for per-user install ($LOCALAPPDATA) without UAC prompt
 ####
+## Installed for the current user, in %LOCALAPPDATA%\Programs\Shellvane:
+## no administrator rights (no UAC prompt), and the app can update itself
+## (it replaces its own program, which it could not do in Program Files).
+!define WAILS_INSTALL_SCOPE "user"
+####
 ## Include the wails tools
 ####
 !include "wails_tools.nsh"
@@ -82,6 +87,28 @@ ShowInstDetails show # This will always show the installation details.
 
 Function .onInit
    !insertmacro wails.checkArchitecture
+   Call RemoveMachineInstall
+FunctionEnd
+
+# Versions up to 0.2.x installed for all users, in Program Files: that copy
+# is removed first (Windows asks once for an administrator), so the
+# per-user one is the only Shellvane left. Settings, hosts and the vault
+# are in the user's own folder and stay.
+Function RemoveMachineInstall
+    SetRegView 64
+    ReadRegStr $0 HKLM "${UNINST_KEY}" "UninstallString"
+    StrCmp $0 "" done
+    IfSilent remove
+    MessageBox MB_OKCANCEL|MB_ICONINFORMATION "${INFO_PRODUCTNAME} is now installed for your user only, without administrator rights. The copy installed for all users (in Program Files) will be removed first: Windows asks once for permission. Your hosts, settings and vault are kept." IDOK remove
+    Abort
+  remove:
+    # UninstallString is the quoted path of the old uninstaller.
+    StrCpy $1 $0 1
+    StrCmp $1 '"' 0 +3
+    StrCpy $0 $0 "" 1
+    StrCpy $0 $0 -1
+    ExecShellWait "runas" "$0" "/S"
+  done:
 FunctionEnd
 
 Section

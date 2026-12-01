@@ -67,18 +67,65 @@ const samlFormHook = `(function () {
   }, true);
 })();`
 
+// loginFillScript fills in the user name and password a plugin keeps for
+// its sign-in page (__SHELLVANE_FILL__, plugins.LoginFill): on https pages
+// of the hosts it names only, in empty visible fields, as typing would
+// (input and change events). It never submits: the user signs in and
+// answers the MFA. The values stay inside this function, out of reach of
+// the page's scripts.
+const loginFillScript = `(function (F) {
+  if (!F || location.protocol !== 'https:') return;
+  var host = location.hostname.toLowerCase();
+  var allowed = (F.hosts || []).some(function (h) {
+    return host === h || host.slice(-(h.length + 1)) === '.' + h;
+  });
+  if (!allowed) return;
+  var setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+  var userField = /user|login|email|account|loginfmt|upn|name/i;
+  function type(el, v) {
+    setter.call(el, v);
+    el.setAttribute('data-shellvane-filled', '1');
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  function usable(el) {
+    return !el.disabled && !el.readOnly && !el.value && !el.hasAttribute('data-shellvane-filled') &&
+      (el.offsetWidth > 0 || el.offsetHeight > 0 || el.getClientRects().length > 0);
+  }
+  function fill() {
+    var inputs = document.querySelectorAll('input');
+    for (var i = 0; i < inputs.length; i++) {
+      var el = inputs[i], t = (el.type || 'text').toLowerCase();
+      if (!usable(el)) continue;
+      if (t === 'password') {
+        if (F.password) type(el, F.password);
+      } else if (F.user && (t === 'email' || (t === 'text' && (el.autocomplete === 'username' ||
+          userField.test(el.name || '') || userField.test(el.id || ''))))) {
+        type(el, F.user);
+      }
+    }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fill); else fill();
+  setInterval(fill, 500);
+})(__SHELLVANE_FILL__);`
+
 // startScript is the script run at the start of every page of a sign-in
 // window: the SAML form hook, with the app's address and the fields to
 // add, and the caller's probe, run once the page is there and then every
 // 300 ms. The probe cannot go through the window's ExecJS: Wails queues
 // that until its own runtime has loaded, which never happens on another
 // site's pages.
-func startScript(ret string, fields map[string]string, probe string) string {
+func startScript(ret string, fields map[string]string, probe string, fill plugins.LoginFill) string {
 	f := []byte("null")
 	if len(fields) > 0 {
 		f, _ = json.Marshal(fields)
 	}
 	s := "var __SHELLVANE_RETURN__ = " + ret + ";\nvar __SHELLVANE_SAML_FIELDS__ = " + string(f) + ";\n" + samlFormHook
+	if !fill.Empty() {
+		// json.Marshal escapes <, > and &: the values cannot end the script.
+		data, _ := json.Marshal(fill)
+		s += "\n" + strings.Replace(loginFillScript, "__SHELLVANE_FILL__", string(data), 1)
+	}
 	if strings.TrimSpace(probe) != "" {
 		s += "\n(function () {\n  function probe() {\n    try {\n" + probe + "\n    } catch (e) {}\n  }\n" +
 			"  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', probe); else probe();\n" +
@@ -192,7 +239,7 @@ func WebLoginWindow(ctx context.Context, title, startURL, probe string, accept f
 	defer srv.Close()
 
 	ret, _ := json.Marshal(back)
-	startHook := startScript(string(ret), plugins.SAMLFields(ctx), probe)
+	startHook := startScript(string(ret), plugins.SAMLFields(ctx), probe, plugins.LoginFillOf(ctx))
 	opts := application.WebviewWindowOptions{
 		Title:  title,
 		Width:  520,

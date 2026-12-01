@@ -11,6 +11,7 @@ import (
 
 	"github.com/csturiale/shellvane/core/automation"
 	"github.com/csturiale/shellvane/core/errs"
+	"github.com/csturiale/shellvane/core/guard"
 	"github.com/csturiale/shellvane/core/serialport"
 	"github.com/csturiale/shellvane/core/sshengine"
 	"github.com/csturiale/shellvane/core/telnet"
@@ -90,6 +91,7 @@ func (s *SessionService) openProcess(title string, target sshengine.Target, prot
 
 	s.emit(EventSessionState, SessionState{ID: sess.id, State: StateConnecting})
 	go func() {
+		defer guard.Recover("stream session")
 		defer close(sess.ready)
 		sess.sizeMu.Lock()
 		c, r := sess.cols, sess.rows

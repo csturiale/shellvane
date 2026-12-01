@@ -503,6 +503,15 @@ export interface PluginInfo {
     "command"?: string[] | null;
 
     /**
+     * Env names the environment variables an external plugin needs besides
+     * the basic ones (PATH, HOME, locale, temporary and system folders,
+     * proxies), for example AWS_PROFILE or KUBECONFIG; a trailing * takes
+     * every variable with that prefix (AWS_*). The others are not passed:
+     * the user's environment holds agents' sockets and cloud credentials.
+     */
+    "env"?: string[] | null;
+
+    /**
      * Missing names the command-line tools the plugin needs and this
      * computer lacks (looked up in PATH).
      */
@@ -791,6 +800,12 @@ export interface StoreItem {
     "homepage": string;
     "capabilities": string[] | null;
     "requires": string[] | null;
+
+    /**
+     * Env are the environment variables the plugin asks for (its manifest's
+     * env), shown before it is installed.
+     */
+    "env"?: string[] | null;
 
     /**
      * URL of the .zip and its SHA-256, which the download must match.

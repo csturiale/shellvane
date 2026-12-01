@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net"
@@ -21,6 +22,7 @@ import (
 	"github.com/csturiale/shellvane/core/automation"
 	"github.com/csturiale/shellvane/core/diagnostics"
 	"github.com/csturiale/shellvane/core/errs"
+	"github.com/csturiale/shellvane/core/guard"
 	"github.com/csturiale/shellvane/core/hosts"
 	"github.com/csturiale/shellvane/core/keys"
 	"github.com/csturiale/shellvane/core/knownhosts"
@@ -563,6 +565,14 @@ func (s *SessionService) open(ht resolvedHost, cols, rows int) SessionInfo {
 
 	s.emit(EventSessionState, SessionState{ID: sess.id, State: StateConnecting})
 	go func() {
+		// A panic while connecting fails this session only (ready is closed
+		// first, by the defer below).
+		defer guard.Recover("session connect", func(p any) {
+			sess.err = errs.New(errs.Internal, errs.Params{"detail": fmt.Sprint(p)})
+			payload := errs.ToPayload(sess.err)
+			s.emit(EventSessionState, SessionState{ID: sess.id, State: StateFailed, Error: &payload})
+			s.forget(sess.id)
+		})
 		defer close(sess.ready)
 		// Sessions to the same target share one connection: a split pane
 		// opens a channel instead of logging in again.
@@ -613,6 +623,15 @@ func (s *SessionService) open(ht resolvedHost, cols, rows int) SessionInfo {
 		s.emit(EventSessionState, SessionState{ID: sess.id, State: StateConnected})
 	}()
 	return SessionInfo{ID: sess.id, Title: title, Target: t, Group: []string{}, Via: []string{}, Highlights: highlights}
+}
+
+// ReplaceHostKey trusts, in place of the old key, the key with this
+// fingerprint that host:port presented when it was refused as changed.
+// The UI asks only after showing both fingerprints and the warning. True
+// means the user's own ~/.ssh/known_hosts still lists an old key for the
+// host (Shellvane never writes there; the new key is trusted anyway).
+func (s *SessionService) ReplaceHostKey(host string, port int, fingerprint string) (bool, error) {
+	return s.known.Replace(host, port, fingerprint)
 }
 
 // Answer replies to a prompt.
@@ -749,6 +768,7 @@ func (s *SessionService) handleStream(c *application.StreamConn) {
 
 	// Input.
 	go func() {
+		defer guard.Recover("terminal stream input")
 		for {
 			frame, err := c.Receive()
 			if err != nil {
@@ -785,6 +805,7 @@ func (s *SessionService) handleStream(c *application.StreamConn) {
 		// session first): its terminal opens it again, so the session and
 		// its output wait a little before being given up.
 		go func() {
+			defer guard.Recover("terminal reattach")
 			select {
 			case <-time.After(reattachGrace):
 			case <-sess.ctx.Done():

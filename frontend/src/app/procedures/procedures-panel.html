@@ -1,4 +1,4 @@
-<section *transloco="let t" class="panel">
+<section *transloco="let t" class="panel" (keydown)="onPanelKey($event)">
   <header>
     <h2>{{ t('nav.procedures') }} <app-help-link topic="procedures" /></h2>
     <span class="header-actions">
@@ -93,6 +93,27 @@
       @if (progress().total > 0) {
         <button type="button" class="icon" [attr.aria-label]="t('procedures.toRunbook')" [title]="t('procedures.toRunbook')" (click)="toRunbook()">
           <svg lucideWorkflow [size]="16" aria-hidden="true"></svg>
+        </button>
+      }
+    </div>
+    <div class="filter find" role="search">
+      <svg lucideSearch [size]="14" aria-hidden="true"></svg>
+      <input
+        #find
+        type="search"
+        [placeholder]="t('procedures.find')"
+        [attr.aria-label]="t('procedures.find')"
+        [value]="query()"
+        (input)="query.set($any($event.target).value)"
+        (keydown)="onFindKey($event)"
+      />
+      @if (query().trim()) {
+        <small role="status">{{ hits() ? t('procedures.findCount', { n: hit() + 1, total: hits() }) : t('procedures.findNone') }}</small>
+        <button type="button" class="icon" [disabled]="hits() === 0" [attr.aria-label]="t('procedures.findPrev')" [title]="t('procedures.findPrev')" (click)="step(-1)">
+          <svg lucideChevronUp [size]="16" aria-hidden="true"></svg>
+        </button>
+        <button type="button" class="icon" [disabled]="hits() === 0" [attr.aria-label]="t('procedures.findNext')" [title]="t('procedures.findNext')" (click)="step(1)">
+          <svg lucideChevronDown [size]="16" aria-hidden="true"></svg>
         </button>
       }
     </div>

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/csturiale/shellvane/core/errs"
+	"github.com/csturiale/shellvane/core/plugins"
 	"github.com/csturiale/shellvane/core/sshengine"
 )
 
@@ -71,13 +72,27 @@ func TestSignInRedirectPageEscapesTheAddress(t *testing.T) {
 }
 
 func TestStartScriptCarriesTheSAMLFields(t *testing.T) {
-	with := startScript(`"http://127.0.0.1:1/x"`, map[string]string{"apiUse": "true"}, "window.__probed = true;")
-	without := startScript(`"http://127.0.0.1:1/x"`, nil, "")
+	with := startScript(`"http://127.0.0.1:1/x"`, map[string]string{"apiUse": "true"}, "window.__probed = true;", plugins.LoginFill{})
+	without := startScript(`"http://127.0.0.1:1/x"`, nil, "", plugins.LoginFill{})
 	if !strings.Contains(with, "window.__probed = true;") || !strings.Contains(with, "setInterval(probe, 300)") || strings.Contains(without, "setInterval") {
 		t.Fatal("the probe runs from the start script")
 	}
 	if !strings.Contains(with, `var __SHELLVANE_SAML_FIELDS__ = {"apiUse":"true"};`) || !strings.Contains(without, "var __SHELLVANE_SAML_FIELDS__ = null;") {
 		t.Fatalf("%s\n%s", with[:200], without[:200])
+	}
+}
+
+func TestStartScriptFillsTheSignInOnlyWhenAsked(t *testing.T) {
+	if s := startScript(`"http://127.0.0.1:1/x"`, nil, "", plugins.LoginFill{User: "a123456", Hosts: nil}); strings.Contains(s, "data-shellvane-filled") {
+		t.Fatal("nothing to fill without a host")
+	}
+	fill := plugins.LoginFill{User: "alice@example.com", Password: "p</script>&'x", Hosts: []string{"login.example.com"}}
+	s := startScript(`"http://127.0.0.1:1/x"`, nil, "", fill)
+	if !strings.Contains(s, "data-shellvane-filled") || strings.Contains(s, "__SHELLVANE_FILL__") {
+		t.Fatal("the fill script must run with its values")
+	}
+	if strings.Contains(s, "</script>") || !strings.Contains(s, `"hosts":["login.example.com"]`) {
+		t.Fatalf("values must be escaped JSON: %s", s[strings.LastIndex(s, "})(")-10:])
 	}
 }
 

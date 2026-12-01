@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/csturiale/shellvane/core/errs"
+	"github.com/csturiale/shellvane/core/guard"
 )
 
 // Error codes returned by this package.
@@ -216,6 +217,7 @@ func Start(ctx context.Context, id string, r Runbook, hosts []Host, values map[s
 		run.cells[h.ID] = cells
 	}
 	go func() {
+		defer guard.Recover("runbook")
 		defer close(run.done)
 		defer cancel()
 		limit := 1
@@ -238,6 +240,7 @@ func Start(ctx context.Context, id string, r Runbook, hosts []Host, values map[s
 			}
 			wg.Add(1)
 			go func(h Host) {
+				defer guard.Recover("runbook host")
 				defer wg.Done()
 				defer func() { <-sem }()
 				if !run.host(ctx, h, x) && !r.Parallel && r.StopOnHostFailure {

@@ -4,6 +4,8 @@ Al primo avvio Shellvane apre un breve tour: lingua, cassaforte, importazione de
 
 Shellvane tiene in un unico posto server, credenziali e terminali. Questa pagina ti porta da un'app vuota alla prima connessione in pochi minuti; ogni passo apre la schermata in cui farlo.
 
+Su Windows l'installer installa Shellvane per il tuo utente, in `%LOCALAPPDATA%\Programs\Shellvane`, senza diritti di amministratore; gli aggiornamenti si installano allo stesso modo. Una copia installata per tutti gli utenti da una versione precedente (in Programmi) viene rimossa prima, con una conferma di Windows; host, impostazioni e cassaforte restano.
+
 ## 1. Crea la cassaforte {#vault}
 
 La cassaforte conserva password, passphrase delle chiavi, chiavi private e segreti TOTP, cifrati con una password principale che non lascia mai il tuo computer. Puoi usare Shellvane anche senza, ma nulla di segreto verrà ricordato.

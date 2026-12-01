@@ -9,6 +9,7 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	"github.com/csturiale/shellvane/core/guard"
 	"github.com/csturiale/shellvane/core/hosts"
 	"github.com/csturiale/shellvane/core/i18n"
 	"github.com/csturiale/shellvane/core/vault"
@@ -59,6 +60,7 @@ func (t *Tray) Start(a *application.App, icon []byte) {
 	t.mu.Unlock()
 	t.Refresh()
 	go func() {
+		defer guard.Recover("tray refresh")
 		for range time.Tick(5 * time.Second) {
 			t.Refresh()
 		}

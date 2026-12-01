@@ -87,3 +87,62 @@ func TestPluginServiceKeepsSecretsInTheVault(t *testing.T) {
 		t.Fatal("the secret outlived its configuration")
 	}
 }
+
+// A password typed while the vault is missing or locked is refused before
+// anything is saved: no configuration without its secret, and no second
+// copy when the UI saves again once the vault is open.
+func TestPluginServiceSecretNeedsAReadyVault(t *testing.T) {
+	ctx := context.Background()
+	db, err := store.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	v := vault.New(db, vault.KDFParams{Time: 1, Memory: 1024, Threads: 1})
+	svc := NewPluginService(plugins.NewRegistry(tokenInventory{}), plugins.NewConfigs(db), hosts.New(db), v, "")
+	if err := svc.Install(ctx, "fake"); err != nil {
+		t.Fatal(err)
+	}
+	cfg := plugins.Config{PluginID: "fake", Name: "Lab", Settings: map[string]string{"url": "https://x"}}
+	secrets := map[string]string{"token": "s3cret"}
+	count := func() int {
+		list, err := svc.Configs(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(list)
+	}
+
+	if _, err := svc.SaveConfig(ctx, cfg, secrets); errs.CodeOf(err) != vault.ErrNotSetUp {
+		t.Fatalf("no vault: %v", err)
+	}
+	if n := count(); n != 0 {
+		t.Fatalf("saved without its secret: %d configurations", n)
+	}
+	// Without a secret typed, no vault is needed.
+	if _, err := svc.SaveConfig(ctx, cfg, map[string]string{"token": ""}); err != nil {
+		t.Fatalf("no secret: %v", err)
+	}
+
+	if err := v.Setup(ctx, []byte("master-password")); err != nil {
+		t.Fatal(err)
+	}
+	v.Lock()
+	cfg.Name = "Lab 2"
+	if _, err := svc.SaveConfig(ctx, cfg, secrets); errs.CodeOf(err) != vault.ErrLocked {
+		t.Fatalf("locked: %v", err)
+	}
+	if n := count(); n != 1 {
+		t.Fatalf("locked vault: %d configurations, want 1", n)
+	}
+	if err := v.Unlock(ctx, []byte("master-password")); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := svc.SaveConfig(ctx, cfg, secrets)
+	if err != nil || len(saved.SecretsSet) != 1 {
+		t.Fatalf("unlocked: %+v, %v", saved, err)
+	}
+	if n := count(); n != 2 {
+		t.Fatalf("after unlocking: %d configurations, want 2", n)
+	}
+}

@@ -79,6 +79,40 @@ var (
 	ipv6 = regexp.MustCompile(`\b[0-9a-fA-F]{0,4}(?::[0-9a-fA-F]{0,4}){2,7}\b`)
 )
 
+var email = regexp.MustCompile(`\b[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+\.)+[A-Za-z]{2,}\b`)
+
+// Emails replaces e-mail addresses with user pseudonyms at example.com
+// (user-01@example.com): they name people and their company.
+func (a *Anonymizer) Emails(s string) string {
+	return email.ReplaceAllStringFunc(s, func(m string) string {
+		return a.Name(KindUser, strings.ToLower(m)) + "@example.com"
+	})
+}
+
+// Restore puts the original values back in place of their pseudonyms,
+// longest first (host-10 before host-1), for text that came back from
+// whoever got the anonymized one.
+func (a *Anonymizer) Restore(s string) string {
+	a.mu.Lock()
+	type pair struct{ from, to string }
+	var pairs []pair
+	for kind, m := range a.names {
+		for v, p := range m {
+			if kind == KindUser && strings.Contains(v, "@") {
+				pairs = append(pairs, pair{p + "@example.com", v})
+				continue
+			}
+			pairs = append(pairs, pair{p, v})
+		}
+	}
+	a.mu.Unlock()
+	sort.Slice(pairs, func(i, j int) bool { return len(pairs[i].from) > len(pairs[j].from) })
+	for _, p := range pairs {
+		s = strings.ReplaceAll(s, p.from, p.to)
+	}
+	return s
+}
+
 // Text replaces, in free text, every value already given a pseudonym and
 // any IP address. Longer values are replaced first.
 func (a *Anonymizer) Text(s string) string {
@@ -98,7 +132,7 @@ func (a *Anonymizer) Text(s string) string {
 	a.mu.Unlock()
 	sort.Slice(pairs, func(i, j int) bool { return len(pairs[i].from) > len(pairs[j].from) })
 	for _, p := range pairs {
-		s = strings.ReplaceAll(s, p.from, p.to)
+		s = replaceWord(s, p.from, p.to)
 	}
 	s = ipv4.ReplaceAllStringFunc(s, func(m string) string {
 		if net.ParseIP(m) == nil {
@@ -112,4 +146,29 @@ func (a *Anonymizer) Text(s string) string {
 		}
 		return a.Name(KindIP, m)
 	})
+}
+
+// replaceWord replaces from where it is a whole word: a host called "app"
+// is replaced in "ssh app" and "app.example.com", not in "apply".
+func replaceWord(s, from, to string) string {
+	var b strings.Builder
+	for {
+		i := strings.Index(s, from)
+		if i < 0 {
+			b.WriteString(s)
+			return b.String()
+		}
+		end := i + len(from)
+		if (i == 0 || !wordByte(s[i-1])) && (end == len(s) || !wordByte(s[end])) {
+			b.WriteString(s[:i])
+			b.WriteString(to)
+		} else {
+			b.WriteString(s[:end])
+		}
+		s = s[end:]
+	}
+}
+
+func wordByte(c byte) bool {
+	return c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
 }

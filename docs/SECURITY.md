@@ -48,6 +48,7 @@ Last full code review: November 2026.
 | Medium | Links in the app window: terminal links (also OSC 8 sent by the server, with any scheme such as `file:`) and those in host notes could open in the webview itself, which has access to Shellvane's functions. | Every link goes to the system browser, and only if `http`/`https`; the app window never leaves Shellvane. |
 | Medium | No Content Security Policy: injected content could have run scripts with access to the app's functions (local commands too). | CSP: only the app's scripts, no inline or remote scripts, no plugins or frames (`unsafe-eval` stays for messageformat translations). |
 | Medium | Unsigned plugin store index: whoever controlled the website decided what to install. | Signed with the update key and verified by the app for the official store. |
+| Medium | Argon2 parameters read from `sync.json` (written by whoever can write the sync folder) and from the database were used unchecked: zero passes or threads made Argon2 panic and close the app, a huge memory cost exhausted the computer. | Parameters checked before every derivation (passes and threads 1–16, memory up to 2 GiB, salt present); out of range the folder or vault is reported as damaged. |
 | Low | Git HTTPS token sent as a header to any URL git contacted. | Header limited to the repository's URL. |
 | Low | Windows pipes with a fixed name: on a shared computer another user could take them first. | Pipe name with the user's SID. |
 

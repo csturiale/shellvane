@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/csturiale/shellvane/core/guard"
 	"github.com/csturiale/shellvane/core/netprobe"
 )
 
@@ -58,6 +59,7 @@ func (s *HostService) Status(ctx context.Context, ids []string) ([]HostStatus, e
 		addr := net.JoinHostPort(h.Hostname, strconv.Itoa(port))
 		wg.Add(1)
 		go func() {
+			defer guard.Recover("host status probe")
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()

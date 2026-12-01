@@ -11,6 +11,7 @@ import (
 
 	"github.com/csturiale/shellvane/core/errs"
 	"github.com/csturiale/shellvane/core/files"
+	"github.com/csturiale/shellvane/core/guard"
 )
 
 // Events of the files service.
@@ -280,6 +281,7 @@ func (s *FilesService) Transfer(fromID, src, toID, dstDir string, opts files.Opt
 	s.publish(job, nil)
 
 	go func() {
+		defer guard.Recover("file transfer")
 		select {
 		case s.slots <- struct{}{}:
 		case <-ctx.Done():

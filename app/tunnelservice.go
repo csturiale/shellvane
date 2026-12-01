@@ -13,6 +13,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/csturiale/shellvane/core/errs"
+	"github.com/csturiale/shellvane/core/guard"
 	"github.com/csturiale/shellvane/core/tunnel"
 )
 
@@ -220,6 +221,7 @@ func (s *TunnelService) Start(ctx context.Context, id string) error {
 // after 1, 2, 4… seconds (at most 30) until it works again or the tunnel
 // is stopped. Failures another attempt cannot fix end it.
 func (s *TunnelService) run(ctx context.Context, a *activeTunnel, p tunnel.Profile, ht resolvedHost) {
+	defer guard.Recover("tunnel")
 	for attempt := 0; ; attempt++ {
 		ran, err := s.runOnce(ctx, a, p, ht)
 		if ctx.Err() != nil {

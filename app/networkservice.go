@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/csturiale/shellvane/core/guard"
 	"github.com/csturiale/shellvane/core/netproxy"
 	"github.com/csturiale/shellvane/core/version"
 )
@@ -73,6 +74,7 @@ func (s *NetworkService) Test(ctx context.Context) []ReachResult {
 	for i, target := range testTargets {
 		wg.Add(1)
 		go func(i int, target string) {
+			defer guard.Recover("reachability check")
 			defer wg.Done()
 			r := ReachResult{URL: target}
 			if u, err := url.Parse(target); err == nil {

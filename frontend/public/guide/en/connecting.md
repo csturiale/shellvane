@@ -14,7 +14,7 @@ The first time you connect, Shellvane shows the server's key fingerprint. Compar
 - **Trust once** connects without saving.
 - **Reject** stops.
 
-If a known server presents a **different** key, the connection is refused: it may be a reinstall, or someone in the middle. Remove the old key only when you know why it changed.
+If a known server presents a **different** key, the connection is refused: it may be a reinstall, or someone in the middle. When you know why it changed and have checked the new fingerprint with the server's administrator, **Trust the new key…** in the pane shows the old and the new fingerprint and, once confirmed, replaces the old key with exactly the one the server presented, then connects again. Shellvane never changes your own `~/.ssh/known_hosts`: if it still lists the old key, the pane says so (remove it with `ssh-keygen -R host`).
 
 ## States {#states}
 

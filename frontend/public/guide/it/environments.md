@@ -71,7 +71,7 @@ Spunta **personale** su una variabile il cui valore appartiene a ciascuna person
 Accanto a ogni valore personale scegli dove ricordarlo:
 
 - **Ricorda ovunque** (predefinito): il valore è tenuto per nome, e lo riceve ogni ambiente, [snippet](shellvane:topic/snippets#variables) e [procedura](shellvane:topic/procedures#placeholders) che usa lo stesso nome. Scrivi `googleEmail` una volta e tutti i tuoi ambienti GKE lo hanno.
-- **Solo qui**: questo ambiente tiene un valore suo, che vince su quello usato ovunque. Serve per un secondo account, ad esempio `nome@cliente.com` per i cluster di un cliente mentre gli altri tengono `nome@azienda.com`. Scegliere di nuovo **Ricorda ovunque** lo elimina.
+- **Solo qui**: questo ambiente tiene un valore suo, che vince su quello usato ovunque. Serve per un secondo account, ad esempio `alice@client.example` per i cluster di un cliente mentre gli altri tengono `alice@example.com`. Scegliere di nuovo **Ricorda ovunque** lo elimina.
 
 Quando gli ambienti usano valori personali che non hai ancora dato (ad esempio dopo essere entrato in un team), il pannello li elenca e **Inseriscili** li chiede tutti insieme.
 

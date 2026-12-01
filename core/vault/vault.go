@@ -50,6 +50,24 @@ type KDFParams struct {
 	Threads uint8
 }
 
+// Valid tells whether p can be used: Argon2 panics with no pass or
+// thread, and a huge memory cost would exhaust the computer. Parameters
+// are read from the database and from sync folders that others may
+// write, so they are checked before every derivation.
+func (p KDFParams) Valid() bool {
+	return p.Time >= 1 && p.Time <= maxKDFTime &&
+		p.Threads >= 1 && p.Threads <= maxKDFThreads &&
+		p.Memory >= 8*uint32(p.Threads) && p.Memory <= maxKDFMemory
+}
+
+// Bounds of Valid: far above the defaults, far below what would hang or
+// exhaust a computer.
+const (
+	maxKDFTime    = 16
+	maxKDFThreads = 16
+	maxKDFMemory  = 2 << 20 // KiB: 2 GiB
+)
+
 // DefaultKDF follows the OWASP recommendation for Argon2id (64 MiB, t=3).
 var DefaultKDF = KDFParams{Time: 3, Memory: 64 * 1024, Threads: 4}
 
@@ -248,6 +266,9 @@ func (v *Vault) open(id, kind string, ct []byte) ([]byte, error) {
 }
 
 func (v *Vault) wrap(password, dek []byte, p KDFParams) (salt, wrapped []byte, err error) {
+	if !p.Valid() {
+		return nil, nil, errs.New(ErrCorrupt, nil)
+	}
 	salt = make([]byte, 16)
 	if _, err := rand.Read(salt); err != nil {
 		return nil, nil, err
@@ -275,6 +296,9 @@ func (v *Vault) unwrap(ctx context.Context, password []byte) ([]byte, error) {
 	}
 	if err != nil {
 		return nil, err
+	}
+	if !p.Valid() {
+		return nil, errs.New(ErrCorrupt, nil)
 	}
 	kek := argon2.IDKey(password, salt, p.Time, p.Memory, p.Threads, chacha20poly1305.KeySize)
 	defer zero(kek)

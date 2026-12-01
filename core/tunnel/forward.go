@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+
+	"github.com/csturiale/shellvane/core/guard"
 )
 
 // Dialer opens the far side of a forwarded connection.
@@ -54,6 +56,7 @@ func serve(ctx context.Context, ln net.Listener, pick target, dial Dialer, c *co
 		c.total.Add(1)
 		wg.Add(1)
 		go func() {
+			defer guard.Recover("tunnel connection")
 			defer wg.Done()
 			forward(ctx, conn, pick, dial, c)
 		}()

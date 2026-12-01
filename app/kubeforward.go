@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/wailsapp/wails/v3/pkg/application"
 	"net"
 	"os"
 	"os/exec"
@@ -19,6 +20,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/csturiale/shellvane/core/errs"
+	"github.com/csturiale/shellvane/core/guard"
 	"github.com/csturiale/shellvane/core/kube"
 	"github.com/csturiale/shellvane/core/netproxy"
 	"github.com/csturiale/shellvane/core/shellenv"
@@ -260,6 +262,7 @@ func kubeForwardBackoff(failures int) time.Duration {
 // supervise runs kubectl port-forward until ctx ends, again after each
 // exit (the pod behind it was replaced, the connection dropped).
 func (s *KubeForwardService) supervise(ctx context.Context, f *kubeForward, env []string) {
+	defer guard.Recover("kubectl port-forward")
 	shellenv.Wait(ctx)
 	failures := 0
 	for ctx.Err() == nil {
@@ -304,15 +307,25 @@ func (s *KubeForwardService) supervise(ctx context.Context, f *kubeForward, env 
 	}
 }
 
+// ServiceStartup removes the kubectl files left by an earlier run.
+func (s *KubeForwardService) ServiceStartup(context.Context, application.ServiceOptions) error {
+	RemoveStaleKubeFiles(s.dir())
+	return nil
+}
+
+// dir is the data folder (the user's configuration folder when unset).
+func (s *KubeForwardService) dir() string {
+	if s.dataDir != "" {
+		return s.dataDir
+	}
+	dir, _ := os.UserConfigDir()
+	return filepath.Join(dir, "Shellvane")
+}
+
 // prepare writes the overlay kubeconfig (context, namespace, route) and
 // returns kubectl's environment.
 func (s *KubeForwardService) prepare(ctx context.Context, sel kube.Selection, gcloud, name string) (string, []string, error) {
-	dir := s.dataDir
-	if dir == "" {
-		dir, _ = os.UserConfigDir()
-		dir = filepath.Join(dir, "Shellvane")
-	}
-	file := filepath.Join(dir, "kube", kube.SafeName(name)+".yaml")
+	file := filepath.Join(s.dir(), "kube", kube.SafeName(name)+".yaml")
 	var def kube.ContextDef
 	if sel.Namespace != "" || sel.Route != nil {
 		var err error

@@ -29,8 +29,12 @@ that speaks JSON-RPC 2.0, one message per line, on its stdin and stdout.
   and exits. No long-running processes to supervise; calls time out after
   two minutes.
 - **Manifest**: `id`, `name`, `version`, `description`, `command` (argv,
-  relative to the plugin folder), `capabilities` and `settings` (fields the
-  user fills in; `secret` ones are kept in the vault, never in a file).
+  relative to the plugin folder), `capabilities`, `settings` (fields the
+  user fills in; `secret` ones are kept in the vault, never in a file) and
+  `env` (environment variables it needs, `AWS_*` for a prefix). The plugin
+  gets only the basic variables (PATH, HOME, locale, temporary and system
+  folders, proxies) and those it names: the user's environment holds agent
+  sockets and cloud credentials.
 - **Consent**: a plugin is disabled until the user enables it, after seeing
   its capabilities. It runs with the user's permissions, like the commands
   Shellvane already runs (password, certificate and proxy commands).
