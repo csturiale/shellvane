@@ -8,7 +8,9 @@ Turn it off in Settings › Sessions, or per host/group under Advanced. The old 
 
 ## The window {#window}
 
-Shellvane opens where it was at the last run: same size, same screen, maximised or not. If that screen is no longer connected, the window opens on the main one.
+Shellvane opens where it was at the last run: same size, same screen, maximised or full screen. If that screen is no longer connected, the window opens on the main one.
+
+While the computer sleeps or the window is hidden, the system may pause it: its terminals are joined again as soon as it is back. A **local terminal** keeps running meanwhile, with its output, for up to 12 hours; it ends only when its shell exits, when you close it or when you quit Shellvane.
 
 ## Persistent sessions with tmux or screen {#tmux}
 

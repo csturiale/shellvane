@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/csturiale/shellvane/core/errs"
+	"github.com/csturiale/shellvane/core/plugins"
 	"github.com/csturiale/shellvane/core/store"
 )
 
@@ -84,7 +85,8 @@ func TestLoginSecretAndGcloudProfile(t *testing.T) {
 		}
 		return ""
 	})
-	if err != nil || in.Login.Secret.Source != "cfg-9" || in.Login.Secret.User != "alice@example.com" || in.Gcloud != "prod-admin" {
+	// The account's user is one person's own: a personal variable.
+	if err != nil || in.Login.Secret.Source != "cfg-9" || in.Login.Secret.User != "{{user}}" || strings.Contains(text, "alice@example.com") || in.Gcloud != "prod-admin" {
 		t.Fatalf("import = %+v, %v", in, err)
 	}
 	for in, want := range map[string]string{"": "", "dev": "dev", "a/b": "a-b", "...": ""} {
@@ -120,7 +122,7 @@ func TestImportKeepsWhatThisComputerLacks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []MissingRef{{MissingHost, "jump"}, {MissingTunnel, "api"}, {MissingKubeTunnel, "api"}}
+	want := []MissingRef{{Kind: MissingHost, Name: "jump"}, {Kind: MissingTunnel, Name: "api"}, {Kind: MissingKubeTunnel, Name: "api"}}
 	if len(e.TunnelIDs) != 1 || e.TunnelIDs[0] != "t-db" || len(e.Missing) != 3 {
 		t.Fatalf("imported %+v, missing %+v", e.TunnelIDs, e.Missing)
 	}
@@ -144,5 +146,77 @@ func TestImportKeepsWhatThisComputerLacks(t *testing.T) {
 	e.Remote.HostID = "h-1"
 	if n := normalize(e); len(n.Missing) != 2 {
 		t.Fatalf("after choosing the host: %+v", n.Missing)
+	}
+}
+
+// The login password's plugin configuration travels with its shareable
+// settings: a computer that has one serving it links it (by name or by the
+// same settings), another one keeps what it needs to set one up.
+func TestPluginRequirementTravels(t *testing.T) {
+	e := Environment{Name: "Shop", Login: LocalLogin{Secret: LoginSecret{Source: "cfg-1", User: "a123456"}}}
+	req := &plugins.Requirement{Plugin: "cyberark", Name: "CyberArk shop", Settings: map[string]string{"url": "https://vault.example.com", "authMethod": "SAML"}}
+	text, err := ExportWith(e, func(kind, id string) string {
+		if kind == "plugin" && id == "cfg-1" {
+			return "CyberArk shop"
+		}
+		return ""
+	}, func(id string) *plugins.Requirement { return req })
+	if err != nil || !strings.Contains(text, "requires:") || !strings.Contains(text, "authMethod: SAML") {
+		t.Fatalf("export:\n%s", text)
+	}
+
+	// Another name here, same settings: linked.
+	got, err := ImportWith(text, func(string, string) string { return "" }, func(r plugins.Requirement) string {
+		if r.Plugin == "cyberark" && r.Settings["url"] == "https://vault.example.com" {
+			return "mine"
+		}
+		return ""
+	})
+	if err != nil || got.Login.Secret.Source != "mine" || len(got.Missing) != 0 || got.Login.Secret.Requires != nil {
+		t.Fatalf("matched: %+v, missing %+v", got.Login.Secret, got.Missing)
+	}
+
+	// Nothing here: missing, with what it takes to set it up.
+	got, _ = ImportWith(text, func(string, string) string { return "" }, func(plugins.Requirement) string { return "" })
+	if len(got.Missing) != 1 || got.Missing[0].Kind != MissingPlugin || got.Missing[0].Plugin == nil || got.Missing[0].Plugin.Settings["authMethod"] != "SAML" {
+		t.Fatalf("missing: %+v", got.Missing)
+	}
+	// Exported again from there, the requirement goes on.
+	again, _ := ExportWith(got, func(string, string) string { return "" }, nil)
+	if !strings.Contains(again, "source: CyberArk shop") || !strings.Contains(again, "url: https://vault.example.com") {
+		t.Fatalf("re-export:\n%s", again)
+	}
+}
+
+// A Safe written as a value is one person's own: the export asks each
+// person for theirs instead of sharing it.
+func TestExportMakesTheSafePersonal(t *testing.T) {
+	none := func(string, string) string { return "" }
+	e := Environment{Name: "Shop", Variables: []Variable{{Name: "safe", Default: "x"}},
+		Login: LocalLogin{Secret: LoginSecret{Source: "cfg", User: "a123456", Safe: "ADM_a123456"}}}
+	text, err := Export(e, none)
+	if err != nil || strings.Contains(text, "a123456") || !strings.Contains(text, "safe: '{{safe2}}'") || !strings.Contains(text, "user: '{{user}}'") {
+		t.Fatalf("export:\n%s", text)
+	}
+	got, err := Import(text, none)
+	if err != nil || got.Login.Secret.Safe != "{{safe2}}" || got.Login.Secret.User != "{{user}}" {
+		t.Fatalf("import: %+v, %v", got.Login.Secret, err)
+	}
+	personal := 0
+	for _, v := range got.Variables {
+		if (v.Name == "safe2" || v.Name == "user") && v.Personal && v.Default == "" {
+			personal++
+		}
+	}
+	if personal != 2 {
+		t.Fatalf("no personal variable: %+v", got.Variables)
+	}
+	if e.Login.Secret.Safe != "ADM_a123456" {
+		t.Fatal("the author's own environment changed")
+	}
+	// Already a variable: as it is.
+	e.Login.Secret.Safe = "{{team_safe}}"
+	if text, _ := Export(e, none); !strings.Contains(text, "{{team_safe}}") || strings.Contains(text, "safe2") {
+		t.Fatalf("variable safe:\n%s", text)
 	}
 }

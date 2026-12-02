@@ -40,6 +40,9 @@ type Setting struct {
 	// Kind is "file" or "folder" for a path on this computer (the settings
 	// offer the system's chooser), "" for text.
 	Kind string `json:"kind,omitempty"`
+	// Personal is a value of one person (their user name, their e-mail):
+	// it stays on their computer when the configuration is shared.
+	Personal bool `json:"personal,omitempty"`
 }
 
 // Manifest describes a plugin.

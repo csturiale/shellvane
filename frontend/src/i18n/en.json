@@ -264,7 +264,10 @@
         "kubeTunnel": "The tunnel local kubectl goes through (“{{names}}”) is not on this computer: create it or choose another in the environment, otherwise kubectl would not reach the cluster.",
         "workspace": "The layout “{{names}}” of this environment is not on this computer: choose another in the environment.",
         "plugin": "The credential plugin of the login password (“{{names}}”) is not set up on this computer: set it up in Plugins or choose another in the environment."
-      }
+      },
+      "generatorNotFound": "The generator no longer exists.",
+      "generatorDuplicate": "“{{name}}” is both a value of the rows and a variable of the environment: give the value another name.",
+      "generatorInvalid": "{field, select, name {Give the generator a name.} params {Give at least one value that changes.} param {“{name}” cannot be the name of a value: letters, digits, “_”, “-” and “.” only.} rows {Add at least one row.} value {Row {row}: give a value for “{name}”.} environmentName {Row {row} makes an environment called “{name}”, like another row: put a value that changes in the environment's name.} port {Row {row}: the tunnel's port is not a port number.} other {The generator is not valid.}}"
     },
     "sessionlog": {
       "createFailed": "Cannot create {{path}}.",
@@ -378,7 +381,9 @@
       "store": "Store error: {{detail}}",
       "checksum": "The download of {{id}} does not match its checksum: not installed.",
       "builtIn": "{{id}} is the name of a built-in plugin.",
-      "storeSignature": "The plugin store's index is not signed by the Shellvane project (or was changed): nothing is installed from it."
+      "storeSignature": "The plugin store's index is not signed by the Shellvane project (or was changed): nothing is installed from it.",
+      "required": "This needs the plugin {{id}}, which is not on this computer: install it from the store or a file in Plugins, then try again.",
+      "needed": "The login of this host comes from {{plugin}} (“{{name}}”), which is not set up on this computer: set it up from this pane."
     },
     "gallery": {
       "unavailable": "The gallery cannot be read ({{detail}}).",
@@ -1613,7 +1618,73 @@
     "expiredNotice": "{{name}}: the login has expired, its terminals cannot reach the cluster.",
     "relogin": "Log in again",
     "showTerminal": "Go to its terminal (the one used last)",
-    "missingRefs": "Not on this computer (named by the import or the team): {{names}}. The environment stops at the step that needs them until you choose others here."
+    "missingRefs": "Not on this computer (named by the import or the team): {{names}}. The environment stops at the step that needs them until you choose others here.",
+    "filter": "Filter environments",
+    "noMatch": "No environment matches.",
+    "setUpPlugin": "Set up {{plugin}}",
+    "setUpPluginTitle": "Set up {{plugin}} as “{{name}}”?",
+    "setUpPluginMessage": "The environment's author shared these settings of {{plugin}}. Check them, the address above all: the login password will be read from there.\n\n{{settings}}\n\nYour own user, password and certificate are not shared: add them in Plugins if this configuration needs them.",
+    "setUpPluginNoSettings": "(no settings shared)",
+    "setUpPluginConfirm": "Set up",
+    "pluginSetUp": "{{plugin}} is set up as “{{name}}” and linked to the environments that need it. Add your own user or password in Plugins if it asks for them.",
+    "generator": {
+      "open": "Generate environments from one",
+      "title": "Generate environments",
+      "editTitle": "Change the generator",
+      "list": "Generators",
+      "rows": "{n, plural, one {# environment} other {# environments}}",
+      "edit": "Change and generate again",
+      "delete": "Delete the generator",
+      "deleteTitle": "Delete the generator?",
+      "deleteMessage": "“{{name}}” is deleted; the environments it made stay as they are.",
+      "step": {
+        "source": "From an environment",
+        "rows": "One row per environment",
+        "tunnel": "Tunnels",
+        "preview": "Preview"
+      },
+      "sourceHint": "Start from an environment that works. The others will be made from it: write below the values that change from one environment to the next, as they appear in this one.",
+      "from": "Environment",
+      "chooseEnvironment": "Choose an environment",
+      "valuesHint": "For example app = shop, stage = prd, project = shop-prd-001, jump = bastion-a, port = 10900. Each becomes a parameter, {{example}}, wherever that value stands as a whole word.",
+      "paramName": "Name",
+      "paramValue": "Value in this environment",
+      "addValue": "Add a value",
+      "needValues": "Choose the environment and give at least one value that changes.",
+      "defaultName": "{{name}} and the others",
+      "name": "Name of the generator",
+      "templateHint": "The parameters in the environment (highlighted): check that each value was taken where it should.",
+      "field": {
+        "name": "Name",
+        "description": "Description",
+        "prepare": "Preparation",
+        "host": "Jump host",
+        "tunnels": "Tunnels",
+        "context": "kubectl context",
+        "gcloud": "gcloud profile"
+      },
+      "rowsHint": "Each row makes one environment. The first is the environment you started from; duplicate it and change only what differs.",
+      "environment": "Environment",
+      "addRow": "Add a row",
+      "duplicate": "Duplicate the row",
+      "remove": "Remove",
+      "tunnelOn": "Make a SOCKS tunnel for each row",
+      "tunnelHint": "Through the row's jump host, on its local port, as the environment you started from does. An existing tunnel of the same name is updated instead of made twice.",
+      "tunnelHost": "Jump host",
+      "tunnelPort": "Local port",
+      "tunnelName": "Tunnel name",
+      "plan": {
+        "create": "Created:",
+        "update": "Updated:",
+        "adopt": "Taken over (already there with that name):",
+        "delete": "No longer in the rows:"
+      },
+      "deleteRemoved": "Delete these environments and their tunnels (otherwise they stay, no longer generated)",
+      "generate": "Generate",
+      "next": "Next",
+      "back": "Back",
+      "done": "{n, plural, one {# environment generated} other {# environments generated}}."
+    }
   },
   "logs": {
     "title": "Logs and recordings",

@@ -3,9 +3,9 @@ import { Injectable } from '@angular/core';
 
 import { PluginService } from '../../../../bindings/github.com/csturiale/shellvane/app';
 import type { PluginConfig, PluginInfo, StoreItem } from '../../../../bindings/github.com/csturiale/shellvane/app';
-import type { Action, Config, Panel, Result, SyncResult, Table } from '../../../../bindings/github.com/csturiale/shellvane/core/plugins';
+import type { Action, Config, Panel, Requirement, Result, SyncResult, Table } from '../../../../bindings/github.com/csturiale/shellvane/core/plugins';
 
-export type { Action, Config, Panel, PluginConfig, PluginInfo, Result, StoreItem, SyncResult, Table };
+export type { Action, Config, Panel, PluginConfig, PluginInfo, Requirement, Result, StoreItem, SyncResult, Table };
 
 /** The store index used unless the user sets another one. */
 export const DEFAULT_STORE_URL = `${SITE_URL}/plugins/index.json`;
@@ -24,6 +24,10 @@ export class PluginApi {
   }
   delete(id: string): Promise<void> {
     return PluginService.DeleteConfig(id);
+  }
+  /** Sets up (or finds) the configuration something shared needs. */
+  setUpRequirement(req: Requirement): Promise<PluginConfig> {
+    return PluginService.SetUpRequirement(req);
   }
   sync(id: string): Promise<SyncResult> {
     return PluginService.Sync(id);

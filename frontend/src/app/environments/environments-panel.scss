@@ -212,3 +212,36 @@ small.personal {
 .detail.absent {
   color: var(--danger);
 }
+
+.filter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 8px 6px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text-muted);
+
+  &:focus-within {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
+  input {
+    flex: 1;
+    min-width: 0;
+    padding: 4px 0;
+    border: 0;
+    background: transparent;
+    outline: none;
+  }
+}
+
+.generators-title {
+  margin: 12px 12px 4px;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}

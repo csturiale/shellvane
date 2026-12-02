@@ -48,6 +48,13 @@ export function Delete(id: string): $CancellablePromise<void> {
 }
 
 /**
+ * DeleteGenerator removes a generator; the environments it made stay.
+ */
+export function DeleteGenerator(id: string): $CancellablePromise<void> {
+    return $Call.ByID(3358105085, id);
+}
+
+/**
  * Export renders an environment as YAML, with names instead of IDs.
  */
 export function Export(id: string): $CancellablePromise<string> {
@@ -62,11 +69,48 @@ export function GcloudProfiles(): $CancellablePromise<string[] | null> {
 }
 
 /**
+ * Generate saves the generator and makes or updates an environment (and
+ * its tunnel) per row. An environment of the same name not made by it is
+ * taken over in place. Those of rows taken out are deleted with their
+ * tunnel when deleteRemoved is set, else only no longer followed.
+ */
+export function Generate(g: environments$0.Generator, deleteRemoved: boolean): $CancellablePromise<environments$0.Generator> {
+    return $Call.ByID(1552617100, g, deleteRemoved);
+}
+
+/**
+ * GeneratorFrom starts a generator from environment envID: each of values
+ * (parameter → the value it has in that environment) becomes {{parameter}}
+ * wherever it stands; params gives their order. Its SOCKS tunnel, if it has
+ * one, becomes the tunnel made for each row. The environment is the first
+ * row, already linked: generating does not make it again.
+ */
+export function GeneratorFrom(envID: string, params: string[] | null, values: { [_ in string]?: string } | null): $CancellablePromise<environments$0.Generator> {
+    return $Call.ByID(794470104, envID, params, values);
+}
+
+/**
+ * Generators lists the environment generators.
+ */
+export function Generators(): $CancellablePromise<environments$0.Generator[] | null> {
+    return $Call.ByID(451306817);
+}
+
+/**
  * Import saves an exported environment, linking hosts, tunnels and
  * workspaces by name.
  */
 export function Import(text: string): $CancellablePromise<environments$0.Environment> {
     return $Call.ByID(3581820634, text);
+}
+
+/**
+ * LinkPlugin gives every environment that waits for the plugin
+ * configuration called name (missing on this computer) the configuration
+ * configID, set up since; it returns how many it changed.
+ */
+export function LinkPlugin(name: string, configID: string): $CancellablePromise<number> {
+    return $Call.ByID(1904330684, name, configID);
 }
 
 /**
@@ -77,8 +121,22 @@ export function List(): $CancellablePromise<environments$0.Environment[] | null>
 }
 
 /**
+ * PlanGenerator tells what Generate would do.
+ */
+export function PlanGenerator(g: environments$0.Generator): $CancellablePromise<environments$0.GeneratorPlan> {
+    return $Call.ByID(2361185265, g);
+}
+
+/**
  * Save creates (empty ID) or updates an environment.
  */
 export function Save(e: environments$0.Environment): $CancellablePromise<environments$0.Environment> {
     return $Call.ByID(2896989278, e);
+}
+
+/**
+ * SaveGenerator saves a generator without generating.
+ */
+export function SaveGenerator(g: environments$0.Generator): $CancellablePromise<environments$0.Generator> {
+    return $Call.ByID(1822289379, g);
 }

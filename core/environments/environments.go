@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"regexp"
 	"strings"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/csturiale/shellvane/core/errs"
+	"github.com/csturiale/shellvane/core/plugins"
 )
 
 // Error codes returned by this package.
@@ -73,6 +75,9 @@ type LoginSecret struct {
 	User    string `json:"user" yaml:"user,omitempty"`
 	// Safe replaces the configuration's safe or folder when set.
 	Safe string `json:"safe" yaml:"safe,omitempty"`
+	// Requires, in exports only, is the plugin configuration Source names
+	// with its shareable settings, for a computer that has none to set it up.
+	Requires *plugins.Requirement `json:"-" yaml:"requires,omitempty"`
 }
 
 // Remote is the jump host and what runs there.
@@ -130,6 +135,10 @@ type MissingRef struct {
 	// password's).
 	Kind string `json:"kind"`
 	Name string `json:"name"`
+	// Plugin is, for a missing plugin configuration, what it needs: which
+	// plugin, and the settings the environment's author shared, so that it
+	// can be set up here in one step.
+	Plugin *plugins.Requirement `json:"plugin,omitempty"`
 }
 
 // Missing kinds.
@@ -218,6 +227,9 @@ func (r *Repo) Save(ctx context.Context, e Environment) (Environment, error) {
 	return e, err
 }
 
+// Generators is the store of generators, in the same database.
+func (r *Repo) Generators() *GeneratorRepo { return NewGenerators(r.db) }
+
 // Delete removes an environment.
 func (r *Repo) Delete(ctx context.Context, id string) error {
 	res, err := r.db.ExecContext(ctx, `DELETE FROM environments WHERE id = ?`, id)
@@ -234,6 +246,20 @@ func (r *Repo) Delete(ctx context.Context, id string) error {
 // workspace references are replaced by their names (resolve maps an ID to
 // a name), since IDs mean nothing on another computer.
 func Export(e Environment, resolve func(kind, id string) string) (string, error) {
+	return ExportWith(e, resolve, nil)
+}
+
+// ExportWith is Export with requirement, which describes the plugin
+// configuration of the login password (nil when it cannot).
+func ExportWith(e Environment, resolve func(kind, id string) string, requirement func(configID string) *plugins.Requirement) (string, error) {
+	x := ExportForm(e, resolve, requirement)
+	b, err := yaml.Marshal(x)
+	return "# Shellvane environment\n" + string(b), err
+}
+
+// ExportForm is e as an export holds it: hosts, tunnels, layout and plugin
+// configuration named instead of their IDs, personal values left out.
+func ExportForm(e Environment, resolve func(kind, id string) string, requirement func(configID string) *plugins.Requirement) Environment {
 	x := e
 	// A personal variable's default could be someone's own value.
 	x.Variables = nil
@@ -251,6 +277,12 @@ func Export(e Environment, resolve func(kind, id string) string) (string, error)
 	x.LocalKube.TunnelID = resolve("tunnel", e.LocalKube.TunnelID)
 	x.WorkspaceID = resolve("workspace", e.WorkspaceID)
 	x.Login.Secret.Source = resolve("plugin", e.Login.Secret.Source)
+	x.Login.Secret.Safe, x.Variables = personalValue(e.Login.Secret.Safe, "safe", x.Variables)
+	x.Login.Secret.User, x.Variables = personalValue(e.Login.Secret.User, "user", x.Variables)
+	x.Login.Secret.Requires = nil
+	if e.Login.Secret.Source != "" && requirement != nil {
+		x.Login.Secret.Requires = requirement(e.Login.Secret.Source)
+	}
 	// What this computer does not have goes on by name.
 	for _, m := range e.Missing {
 		switch m.Kind {
@@ -271,21 +303,33 @@ func Export(e Environment, resolve func(kind, id string) string) (string, error)
 		case MissingPlugin:
 			if x.Login.Secret.Source == "" {
 				x.Login.Secret.Source = m.Name
+				x.Login.Secret.Requires = m.Plugin
 			}
 		}
 	}
 	x.Missing = nil
-	b, err := yaml.Marshal(x)
-	return "# Shellvane environment\n" + string(b), err
+	return x
 }
 
 // Import reads an exported environment; lookup maps names back to IDs
 // ("" when nothing has that name).
 func Import(text string, lookup func(kind, name string) string) (Environment, error) {
+	return ImportWith(text, lookup, nil)
+}
+
+// ImportWith is Import with match, which finds a plugin configuration of
+// this computer that serves a requirement ("" when none does).
+func ImportWith(text string, lookup func(kind, name string) string, match func(plugins.Requirement) string) (Environment, error) {
 	var e Environment
 	if err := yaml.Unmarshal([]byte(text), &e); err != nil {
 		return Environment{}, errs.Wrap(err, ErrInvalid, nil)
 	}
+	return FromExportForm(e, lookup, match)
+}
+
+// FromExportForm turns an environment in export form (names) into one of
+// this computer (IDs), keeping what it has nothing for as missing.
+func FromExportForm(e Environment, lookup func(kind, name string) string, match func(plugins.Requirement) string) (Environment, error) {
 	e.Missing = nil
 	// A name this computer has nothing for is kept as missing, not dropped.
 	find := func(kind, missingKind, name string) string {
@@ -308,7 +352,17 @@ func Import(text string, lookup func(kind, name string) string) (Environment, er
 	e.TunnelIDs = tunnels
 	e.LocalKube.TunnelID = find("tunnel", MissingKubeTunnel, e.LocalKube.TunnelID)
 	e.WorkspaceID = find("workspace", MissingWorkspace, e.WorkspaceID)
-	e.Login.Secret.Source = find("plugin", MissingPlugin, e.Login.Secret.Source)
+	if name, req := e.Login.Secret.Source, e.Login.Secret.Requires; name != "" {
+		id := lookup("plugin", name)
+		if id == "" && req != nil && match != nil {
+			id = match(*req)
+		}
+		if id == "" {
+			e.Missing = append(e.Missing, MissingRef{Kind: MissingPlugin, Name: name, Plugin: req})
+		}
+		e.Login.Secret.Source = id
+	}
+	e.Login.Secret.Requires = nil
 	e.ID = ""
 	e = normalize(e)
 	if e.Name == "" {
@@ -357,4 +411,30 @@ func Expand(s string, values map[string]string) string {
 		}
 		return m
 	})
+}
+
+// personalValue makes a value of the login password's account (its Safe,
+// its user), when written as a value, a personal variable of the export
+// named after base: they are usually one person's own, so whoever receives
+// the environment gives theirs (asked at the first start, like any
+// personal value). A value made of variables already goes as it is.
+func personalValue(value, base string, vars []Variable) (string, []Variable) {
+	value = strings.TrimSpace(value)
+	if value == "" || varRef.MatchString(value) {
+		return value, vars
+	}
+	name := base
+	for i := 2; hasVariable(vars, name); i++ {
+		name = fmt.Sprintf("%s%d", base, i)
+	}
+	return "{{" + name + "}}", append(append([]Variable(nil), vars...), Variable{Name: name, Personal: true})
+}
+
+func hasVariable(vars []Variable, name string) bool {
+	for _, v := range vars {
+		if v.Name == name {
+			return true
+		}
+	}
+	return false
 }

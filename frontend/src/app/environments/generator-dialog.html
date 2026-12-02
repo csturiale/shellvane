@@ -1,0 +1,171 @@
+<ng-container *transloco="let t">
+  <app-modal [wide]="true" [heading]="t(generator() ? 'environments.generator.editTitle' : 'environments.generator.title')" (closed)="closed.emit()">
+    <ol class="steps" [attr.aria-label]="t('environments.generator.title')">
+      @for (s of ['source', 'rows', 'tunnel', 'preview']; track s) {
+        <li [class.current]="step() === s">{{ t('environments.generator.step.' + s) }}</li>
+      }
+    </ol>
+
+    @switch (step()) {
+      @case ('source') {
+        <div class="form">
+          <p class="hint">{{ t('environments.generator.sourceHint') }}</p>
+          <label class="field">
+            <span>{{ t('environments.generator.from') }}</span>
+            <select name="source" [(ngModel)]="sourceId">
+              <option value="" disabled>{{ t('environments.generator.chooseEnvironment') }}</option>
+              @for (e of environments(); track e.id) {
+                <option [value]="e.id">{{ e.name }}</option>
+              }
+            </select>
+          </label>
+          <p class="hint">{{ t('environments.generator.valuesHint', { example: paramExample }) }}</p>
+          <table class="grid">
+            <thead>
+              <tr>
+                <th>{{ t('environments.generator.paramName') }}</th>
+                <th>{{ t('environments.generator.paramValue') }}</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (v of values; track $index; let i = $index) {
+                <tr>
+                  <td><input [name]="'pn' + i" spellcheck="false" [(ngModel)]="v.name" placeholder="stage" [attr.aria-label]="t('environments.generator.paramName')" /></td>
+                  <td><input [name]="'pv' + i" spellcheck="false" class="mono" [(ngModel)]="v.value" placeholder="prd" [attr.aria-label]="t('environments.generator.paramValue')" /></td>
+                  <td>
+                    <button type="button" class="icon" [attr.aria-label]="t('environments.generator.remove')" [title]="t('environments.generator.remove')" (click)="removeValue(i)">
+                      <svg lucideTrash2 [size]="14" aria-hidden="true"></svg>
+                    </button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+          <button type="button" class="btn small" (click)="addValue()"><svg lucidePlus [size]="14" aria-hidden="true"></svg> {{ t('environments.generator.addValue') }}</button>
+        </div>
+      }
+
+      @case ('rows') {
+        <div class="form">
+          <label class="field">
+            <span>{{ t('environments.generator.name') }}</span>
+            <input name="gname" [(ngModel)]="name" />
+          </label>
+          @if (parts().length) {
+            <p class="hint">{{ t('environments.generator.templateHint') }}</p>
+            <dl class="template">
+              @for (f of parts(); track f.label) {
+                <dt>{{ t('environments.generator.field.' + f.label) }}</dt>
+                <dd class="mono">@for (p of f.parts; track $index) {@if (p.param) {<mark>{{ p.text }}</mark>} @else {<span>{{ p.text }}</span>}}</dd>
+              }
+            </dl>
+          }
+          <p class="hint">{{ t('environments.generator.rowsHint') }}</p>
+          <div class="scroll">
+            <table class="grid">
+              <thead>
+                <tr>
+                  @for (p of params(); track p) {
+                    <th class="mono">{{ p }}</th>
+                  }
+                  <th>{{ t('environments.generator.environment') }}</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of rows; track $index; let i = $index) {
+                  <tr>
+                    @for (p of params(); track p) {
+                      <td><input [name]="'r' + i + p" spellcheck="false" class="mono" [(ngModel)]="row[p]" [attr.aria-label]="p" /></td>
+                    }
+                    <td class="muted">{{ rowName(row) }}</td>
+                    <td class="row-actions">
+                      <button type="button" class="icon" [attr.aria-label]="t('environments.generator.duplicate')" [title]="t('environments.generator.duplicate')" (click)="duplicateRow(i)">
+                        <svg lucideCopy [size]="14" aria-hidden="true"></svg>
+                      </button>
+                      <button type="button" class="icon" [attr.aria-label]="t('environments.generator.remove')" [title]="t('environments.generator.remove')" (click)="removeRow(i)">
+                        <svg lucideTrash2 [size]="14" aria-hidden="true"></svg>
+                      </button>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <button type="button" class="btn small" (click)="addRow()"><svg lucidePlus [size]="14" aria-hidden="true"></svg> {{ t('environments.generator.addRow') }}</button>
+        </div>
+      }
+
+      @case ('tunnel') {
+        <div class="form">
+          <label class="check">
+            <input type="checkbox" name="tunnelOn" [(ngModel)]="tunnelOn" />
+            {{ t('environments.generator.tunnelOn') }}
+          </label>
+          <p class="hint">{{ t('environments.generator.tunnelHint') }}</p>
+          @if (tunnelOn) {
+            <label class="field">
+              <span>{{ t('environments.generator.tunnelHost') }}</span>
+              <input name="th" spellcheck="false" class="mono" [(ngModel)]="tunnel.host" placeholder="{{ '{{' }}jump}}" />
+            </label>
+            <label class="field">
+              <span>{{ t('environments.generator.tunnelPort') }}</span>
+              <input name="tp" spellcheck="false" class="mono" [(ngModel)]="tunnel.port" placeholder="{{ '{{' }}port}}" />
+            </label>
+            <label class="field">
+              <span>{{ t('environments.generator.tunnelName') }}</span>
+              <input name="tn" spellcheck="false" class="mono" [(ngModel)]="tunnel.name" placeholder="{{ '{{' }}jump}} SOCKS {{ '{{' }}port}}" />
+            </label>
+          }
+        </div>
+      }
+
+      @case ('preview') {
+        @if (plan(); as p) {
+          <div class="form">
+            @for (kind of ['create', 'update', 'adopt', 'delete']; track kind) {
+              @let names = $any(p)[kind] ?? [];
+              @if (names.length) {
+                <p>
+                  <strong>{{ t('environments.generator.plan.' + kind) }}</strong>
+                  {{ names.join(', ') }}
+                </p>
+              }
+            }
+            @if ((p.delete ?? []).length) {
+              <label class="check">
+                <input type="checkbox" name="deleteRemoved" [(ngModel)]="deleteRemoved" />
+                {{ t('environments.generator.deleteRemoved') }}
+              </label>
+            }
+          </div>
+        }
+      }
+    }
+
+    @if (error(); as e) {
+      <p class="error" role="alert">{{ t(e.key, e.params) }}</p>
+    }
+
+    <ng-container modal-actions>
+      <button type="button" class="btn" (click)="closed.emit()">{{ t('common.cancel') }}</button>
+      @switch (step()) {
+        @case ('source') {
+          <button type="button" class="btn primary" [disabled]="busy()" (click)="fromEnvironment()">{{ t('environments.generator.next') }}</button>
+        }
+        @case ('rows') {
+          <button type="button" class="btn primary" [disabled]="busy()" (click)="go('tunnel')">{{ t('environments.generator.next') }}</button>
+        }
+        @case ('tunnel') {
+          <button type="button" class="btn" (click)="go('rows')">{{ t('environments.generator.back') }}</button>
+          <button type="button" class="btn primary" [disabled]="busy()" (click)="preview()">{{ t('environments.generator.next') }}</button>
+        }
+        @case ('preview') {
+          <button type="button" class="btn" (click)="go('tunnel')">{{ t('environments.generator.back') }}</button>
+          <button type="button" class="btn primary" [disabled]="busy()" (click)="generate()">{{ t('environments.generator.generate') }}</button>
+        }
+      }
+    </ng-container>
+  </app-modal>
+</ng-container>

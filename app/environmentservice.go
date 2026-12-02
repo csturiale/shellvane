@@ -37,6 +37,16 @@ type EnvironmentService struct {
 	sessions *SessionService
 	configs  *plugins.Configs
 	dataDir  string
+	// Set by EnablePluginRequirements: what an exported login password's
+	// plugin configuration needs, and which one serves an imported one.
+	plugins *PluginService
+}
+
+// EnablePluginRequirements lets exports carry the login password's plugin
+// configuration (its plugin and shareable settings) and imports find or
+// set up one. It is not a method so that Wails does not expose it.
+func EnablePluginRequirements(s *EnvironmentService, p *PluginService) {
+	s.plugins = p
 }
 
 // EnableEnvironmentLogin lets environments read their login secret from a
@@ -142,17 +152,51 @@ func (s *EnvironmentService) Export(ctx context.Context, id string) (string, err
 	if err != nil {
 		return "", err
 	}
-	return environments.Export(e, func(kind, id string) string { return s.name(ctx, kind, id) })
+	return environments.ExportWith(e, func(kind, id string) string { return s.name(ctx, kind, id) },
+		func(id string) *plugins.Requirement { return PluginRequirement(s.plugins, ctx, id) })
 }
 
 // Import saves an exported environment, linking hosts, tunnels and
 // workspaces by name.
 func (s *EnvironmentService) Import(ctx context.Context, text string) (environments.Environment, error) {
-	e, err := environments.Import(text, func(kind, name string) string { return s.idOf(ctx, kind, name) })
+	e, err := environments.ImportWith(text, func(kind, name string) string { return s.idOf(ctx, kind, name) },
+		func(r plugins.Requirement) string { return MatchPluginRequirement(s.plugins, ctx, r) })
 	if err != nil {
 		return environments.Environment{}, err
 	}
 	return s.repo.Save(ctx, e)
+}
+
+// LinkPlugin gives every environment that waits for the plugin
+// configuration called name (missing on this computer) the configuration
+// configID, set up since; it returns how many it changed.
+func (s *EnvironmentService) LinkPlugin(ctx context.Context, name, configID string) (int, error) {
+	if s.configs == nil {
+		return 0, errs.New(plugins.ErrNotFound, nil)
+	}
+	if _, err := s.configs.Get(ctx, configID); err != nil {
+		return 0, err
+	}
+	list, err := s.repo.List(ctx)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, e := range list {
+		waits := false
+		for _, m := range e.Missing {
+			waits = waits || (m.Kind == environments.MissingPlugin && m.Name == name)
+		}
+		if !waits || e.Login.Secret.Source != "" {
+			continue
+		}
+		e.Login.Secret.Source = configID // the missing entry goes once it is set
+		if _, err := s.repo.Save(ctx, e); err != nil {
+			return n, err
+		}
+		n++
+	}
+	return n, nil
 }
 
 func (s *EnvironmentService) name(ctx context.Context, kind, id string) string {

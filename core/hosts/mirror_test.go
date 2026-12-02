@@ -69,7 +69,12 @@ func TestMirrorTemplateUpdatesInPlace(t *testing.T) {
 
 	// Export keeps team logins of the given team only.
 	inv, _ = r.List(ctx)
-	tpl, err := ExportTemplateKeeping(inv, root.ID, true, func(ref string) bool { return ref == "team:t1:i1" })
+	tpl, err := ExportTemplateKeeping(inv, root.ID, true, func(ref string) string {
+		if ref == "team:t1:i1" {
+			return ref
+		}
+		return ""
+	})
 	if err != nil || tpl.Groups[0].Groups[0].Hosts[0].Settings.CredentialPlugin == nil {
 		t.Fatalf("export = %+v, %v", tpl, err)
 	}

@@ -2,6 +2,9 @@
   <header>
     <h2>{{ t('environments.title') }} <app-help-link topic="environments" /></h2>
     <span class="actions-head">
+      <button type="button" class="icon" [attr.aria-label]="t('environments.generator.open')" [title]="t('environments.generator.open')" [disabled]="store.list().length === 0" (click)="generating.set('new')">
+        <svg lucideWandSparkles [size]="16" aria-hidden="true"></svg>
+      </button>
       <button type="button" class="icon" [attr.aria-label]="t('environments.import')" [title]="t('environments.import')" (click)="importing.set(true)">
         <svg lucideUpload [size]="16" aria-hidden="true"></svg>
       </button>
@@ -38,8 +41,18 @@
     <p class="message" role="status">{{ m }}</p>
   }
 
+  @if (store.list().length > 5 || filter()) {
+    <label class="filter">
+      <svg lucideSearch [size]="14" aria-hidden="true"></svg>
+      <input type="search" [placeholder]="t('environments.filter')" [attr.aria-label]="t('environments.filter')" [value]="filter()" (input)="filter.set($any($event.target).value)" />
+    </label>
+  }
+
   <div class="list">
-    @for (env of store.list(); track env.id) {
+    @if (filter().trim() && shown().length === 0) {
+      <p class="message">{{ t('environments.noMatch') }}</p>
+    }
+    @for (env of shown(); track env.id) {
       @let run = store.runOf(env.id);
       <div class="env" [class.running]="!!run">
         <div class="row">
@@ -70,6 +83,9 @@
             }
             @if (env.missing?.length) {
               <span class="detail absent">{{ t('environments.missingRefs', { names: absentRefs(env) }) }}</span>
+              @for (need of pluginNeeds(env); track need.name) {
+                <button type="button" class="btn small" (click)="settingUp.set(need)">{{ t('environments.setUpPlugin', { plugin: pluginName(need.req.plugin) }) }}</button>
+              }
             }
           </div>
           <span class="actions">
@@ -225,6 +241,51 @@
       [danger]="true"
       (confirmed)="confirmDelete()"
       (cancelled)="deleting.set(null)"
+    />
+  }
+  @if (settingUp(); as s) {
+    <app-confirm-dialog
+      [heading]="t('environments.setUpPluginTitle', { plugin: pluginName(s.req.plugin), name: s.name })"
+      [message]="t('environments.setUpPluginMessage', { plugin: pluginName(s.req.plugin), settings: requirementText(s.req) })"
+      [confirmLabel]="t('environments.setUpPluginConfirm')"
+      (confirmed)="setUpPlugin()"
+      (cancelled)="settingUp.set(null)"
+    />
+  }
+  @if (generators().length) {
+    <h3 class="generators-title">{{ t('environments.generator.list') }}</h3>
+    <div class="list">
+      @for (g of generators(); track g.id) {
+        <div class="env">
+          <div class="row">
+            <div class="text">
+              <span class="name">{{ g.name }}</span>
+              <span class="detail">{{ t('environments.generator.rows', { n: (g.rows ?? []).length }) }}</span>
+            </div>
+            <span class="actions">
+              <button type="button" class="icon" [attr.aria-label]="t('environments.generator.edit')" [title]="t('environments.generator.edit')" (click)="generating.set(g)">
+                <svg lucidePencil [size]="14" aria-hidden="true"></svg>
+              </button>
+              <button type="button" class="icon" [attr.aria-label]="t('environments.generator.delete')" [title]="t('environments.generator.delete')" (click)="deletingGenerator.set(g)">
+                <svg lucideTrash2 [size]="14" aria-hidden="true"></svg>
+              </button>
+            </span>
+          </div>
+        </div>
+      }
+    </div>
+  }
+  @if (generating(); as g) {
+    <app-generator-dialog [generator]="g === 'new' ? null : g" [environments]="store.list()" (generated)="onGenerated($event)" (closed)="generating.set(null)" />
+  }
+  @if (deletingGenerator(); as g) {
+    <app-confirm-dialog
+      [heading]="t('environments.generator.deleteTitle')"
+      [message]="t('environments.generator.deleteMessage', { name: g.name })"
+      [confirmLabel]="t('environments.generator.delete')"
+      [danger]="true"
+      (confirmed)="confirmDeleteGenerator()"
+      (cancelled)="deletingGenerator.set(null)"
     />
   }
 </section>

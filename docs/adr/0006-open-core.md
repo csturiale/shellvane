@@ -24,6 +24,10 @@ them:
   appends `app.ExtensionServices(…)` to the application's services.
   `ExtensionDeps.AddBroker(prefix, broker)` lets an extension give hosts
   logins for credential references starting with its prefix.
+  `ExtensionDeps.Plugins` lets an extension carry, with what it shares,
+  the plugin configuration it needs (`app.PluginRequirement`) and find the
+  one that serves it on the receiving computer
+  (`app.MatchPluginRequirement`).
 - **Frontend**: `frontend/src/app/extensions/extensions.ts` lists the
   `AppExtension`s of the build (empty here). An extension can add sections to
   Settings, components rendered once at the root (dialogs), entries to a

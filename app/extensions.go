@@ -29,6 +29,9 @@ type ExtensionDeps struct {
 	Snippets     *snippets.Repo
 	Workspaces   *workspaces.Repo
 	Rules        *automation.Repo
+	// Plugins describes and sets up plugin configurations that shared
+	// items need (PluginRequirement, MatchPluginRequirement).
+	Plugins *PluginService
 	// AddBroker routes host credential references starting with prefix
 	// (for example "team:") to b.
 	AddBroker func(prefix string, b Broker)

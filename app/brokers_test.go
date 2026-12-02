@@ -46,6 +46,20 @@ func TestBrokersChangeTheLogin(t *testing.T) {
 	}
 }
 
+// A host whose plugin configuration is not set up here fails with that
+// reason as it is (the pane offers to set it up), not as a broker error.
+func TestBrokerNeedingAPlugin(t *testing.T) {
+	svc := NewSessionService(nil, nil, nil, nil, func(string, any) {})
+	EnableBrokers(svc, func(context.Context, string, plugins.Target) (plugins.Credential, error) {
+		return plugins.Credential{}, errs.New(ErrPluginNeeded, errs.Params{"plugin": "CyberArk", "name": "CyberArk shop", "ref": "need:{}"})
+	})
+	ht := resolvedHost{id: "h1", name: "web", target: sshengine.Target{Host: "web.internal", Port: 22}, credentialPlugin: "need:{}"}
+	err := svc.applyBrokers(context.Background(), &ht, "s1")
+	if p := errs.ToPayload(err); p.Code != ErrPluginNeeded || p.Params["plugin"] != "CyberArk" {
+		t.Fatalf("needing a plugin: %+v", p)
+	}
+}
+
 func TestBrokeredSignerWithCertificate(t *testing.T) {
 	_, caKey, _ := ed25519.GenerateKey(rand.Reader)
 	ca, _ := ssh.NewSignerFromKey(caKey)

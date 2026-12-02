@@ -23,6 +23,7 @@ import { WebglAddon } from '@xterm/addon-webgl';
 import { Terminal } from '@xterm/xterm';
 
 import { SessionApi, TerminalSocket } from '../core/backend/session-api';
+import { PluginApi, Requirement } from '../core/backend/plugin-api';
 import { toTranslatableError } from '../core/backend/errors';
 import { ThemeService } from '../core/theme/theme.service';
 import { colorVar } from '../hosts/colors';
@@ -77,9 +78,10 @@ const FLOW_LOW = 1024 * 1024;
 /** Output frames that arrive together are written to xterm.js in one go, up to this size. */
 const COALESCE_MAX = 512 * 1024;
 
-/** A dropped stream is opened again this many times, this long apart. */
-const REATTACH_TRIES = 5;
-const REATTACH_DELAY_MS = 1000;
+/** A dropped stream is opened again, 1, 2, 4… seconds later, at most this
+ * long apart, for as long as the session runs: after the computer sleeps or
+ * the window is hidden the page may take a while to answer again. */
+const REATTACH_MAX_DELAY_MS = 30_000;
 
 /** One xterm.js terminal bound to one SSH session through a Wails stream. */
 @Component({
@@ -181,6 +183,42 @@ export class TerminalView {
   }
 
   /** Shows how the last connection to this pane's server went. */
+  /** The plugin configuration a host's login needs and this computer lacks
+   * (a host shared by a team): what it is and the settings shared with it. */
+  protected readonly neededPlugin = computed(() => {
+    const e = this.pane().error;
+    if (e?.key !== 'errors.plugins.needed') {
+      return null;
+    }
+    const ref = String(e.params?.['ref'] ?? '');
+    try {
+      const req = JSON.parse(ref.slice(ref.indexOf(':') + 1)) as Requirement;
+      const settings = Object.entries(req.settings ?? {}).map(([k, v]) => `${k} = ${v}`).join('\n');
+      return { plugin: String(e.params?.['plugin'] ?? req.plugin), req, settings };
+    } catch {
+      return null;
+    }
+  });
+  protected readonly settingUpPlugin = signal(false);
+
+  /** Sets up the configuration (after the user saw its settings) and
+   * connects again: the host's reference now finds it. */
+  protected async setUpPlugin(): Promise<void> {
+    this.settingUpPlugin.set(false);
+    const need = this.neededPlugin();
+    if (!need) {
+      return;
+    }
+    try {
+      await this.plugins.setUpRequirement(need.req);
+      this.hostKeyNote.set(null);
+      this.store.reconnect(this.pane().key);
+    } catch (err) {
+      const e = toTranslatableError(err);
+      this.hostKeyNote.set(this.transloco.translate(e.key, e.params));
+    }
+  }
+
   /** The confirmation to trust a changed host key is open. */
   protected readonly replacingKey = signal(false);
   /** Said after a replacement: the user's own known_hosts still has the old key. */
@@ -263,6 +301,7 @@ export class TerminalView {
   private readonly now = signal(Date.now());
   protected readonly secondsLeft = computed(() => Math.max(0, Math.ceil(((this.pane().retry?.at ?? 0) - this.now()) / 1000)));
   private readonly api = inject(SessionApi);
+  private readonly plugins = inject(PluginApi);
   private readonly downloads = inject(DownloadsApi);
   private readonly files = inject(FilesApi);
   /** ZMODEM (rz / sz on the server): the running transfer and the last outcome. */
@@ -379,7 +418,17 @@ export class TerminalView {
       untracked(() => this.highlighter?.setRules(rules));
     });
 
+    // Back from sleep, or the window shown again: a stream that dropped
+    // meanwhile (the system pauses hidden pages) is opened at once.
+    const wake = () => this.reattachNow();
+    document.addEventListener('visibilitychange', wake);
+    window.addEventListener('focus', wake);
+    window.addEventListener('online', wake);
+
     destroyRef.onDestroy(() => {
+      document.removeEventListener('visibilitychange', wake);
+      window.removeEventListener('focus', wake);
+      window.removeEventListener('online', wake);
       this.destroyed = true;
       cancelAnimationFrame(this.ghostFrame);
       clearTimeout(this.reattachTimer);
@@ -972,15 +1021,27 @@ export class TerminalView {
       if (this.destroyed || this.socket !== socket || this.pane().sessionId !== sessionId || this.pane().state !== 'connected') {
         return;
       }
-      if (this.reattachTries++ < REATTACH_TRIES) {
-        this.reattachTimer = setTimeout(() => {
-          if (!this.destroyed && this.socket === socket && this.pane().state === 'connected') {
-            this.attach(sessionId); // socketSession is set: no replay
-          }
-        }, REATTACH_DELAY_MS);
-      }
+      const delay = Math.min(REATTACH_MAX_DELAY_MS, 1000 * 2 ** Math.min(this.reattachTries++, 5));
+      clearTimeout(this.reattachTimer);
+      this.reattachTimer = setTimeout(() => {
+        if (!this.destroyed && this.socket === socket && this.pane().state === 'connected') {
+          this.attach(sessionId); // socketSession is set: no replay
+        }
+      }, delay);
     };
     this.socket = socket;
+  }
+
+  /** Opens the stream again now if it dropped while the session runs. */
+  private reattachNow(): void {
+    if (document.visibilityState === 'hidden' || this.destroyed || !this.term) {
+      return;
+    }
+    const { sessionId, state } = this.pane();
+    const open = this.socket && this.socket.readyState <= 1; // connecting or open
+    if (state === 'connected' && sessionId && sessionId === this.socketSession && !open) {
+      this.attach(sessionId);
+    }
   }
 
   /** rz on the server asks for files: the file chooser opens. */

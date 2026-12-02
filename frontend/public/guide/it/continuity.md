@@ -8,7 +8,9 @@ Si disattiva in Impostazioni › Sessioni, o per host/gruppo in Avanzate. Il vec
 
 ## La finestra {#window}
 
-Shellvane si riapre dove era all'ultimo avvio: stessa dimensione, stesso schermo, massimizzata o no. Se quello schermo non è più collegato, la finestra si apre su quello principale.
+Shellvane si riapre dove era all'ultimo avvio: stessa dimensione, stesso schermo, massimizzata o a schermo intero. Se quello schermo non è più collegato, la finestra si apre su quello principale.
+
+Mentre il computer è in stop o la finestra è nascosta, il sistema può sospenderla: i terminali si ricollegano appena torna. Un **terminale locale** intanto resta attivo, con il suo output, fino a 12 ore; termina solo quando la sua shell esce, quando lo chiudi o quando esci da Shellvane.
 
 ## Sessioni persistenti con tmux o screen {#tmux}
 

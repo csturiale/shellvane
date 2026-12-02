@@ -3,9 +3,11 @@ import { Sharing } from '../extensions/sharing';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
-import { LucideCopy, LucideLayers, LucidePencil, LucidePlay, LucidePlus, LucideSquare, LucideSquareTerminal, LucideTrash2, LucideUpload, LucideUserRound } from '@lucide/angular';
+import { LucideCopy, LucideLayers, LucidePencil, LucidePlay, LucidePlus, LucideSearch, LucideSquare, LucideSquareTerminal, LucideTrash2, LucideUpload, LucideUserRound, LucideWandSparkles } from '@lucide/angular';
 
-import { Environment } from '../core/backend/environment-api';
+import { Environment, EnvironmentApi, Generator } from '../core/backend/environment-api';
+import { GeneratorDialog } from './generator-dialog';
+import { PluginApi, Requirement } from '../core/backend/plugin-api';
 import { toTranslatableError } from '../core/backend/errors';
 import { writeClipboard } from '../core/clipboard';
 import { HelpLink } from '../guide/help-link';
@@ -20,7 +22,7 @@ import { EnvironmentsStore, StepId } from './environments.store';
 /** Environments: start everything a system needs in one click. */
 @Component({
   selector: 'app-environments-panel',
-  imports: [NgComponentOutlet, FormsModule, TranslocoDirective, Modal, ConfirmDialog, EnvironmentDialog, HelpLink, LucidePlus, LucidePlay, LucideSquare, LucideSquareTerminal, LucidePencil, LucideTrash2, LucideCopy, LucideUpload, LucideLayers, LucideUserRound, RememberSelect],
+  imports: [NgComponentOutlet, FormsModule, TranslocoDirective, Modal, ConfirmDialog, EnvironmentDialog, HelpLink, LucidePlus, LucidePlay, LucideSquare, LucideSquareTerminal, LucidePencil, LucideTrash2, LucideCopy, LucideUpload, LucideLayers, LucideUserRound, LucideSearch, LucideWandSparkles, RememberSelect, GeneratorDialog],
   templateUrl: './environments-panel.html',
   styleUrls: ['../shared/form.scss', './environments-panel.scss'],
 })
@@ -45,6 +47,16 @@ export class EnvironmentsPanel {
   private readonly hosts = inject(HostsStore);
   protected readonly transloco = inject(TranslocoService);
   protected readonly sharing = inject(Sharing);
+  private readonly pluginApi = inject(PluginApi);
+  private readonly envApi = inject(EnvironmentApi);
+  /** Plugin names by ID, to name the one a shared environment needs. */
+  private readonly pluginNames = signal<Map<string, string>>(new Map());
+  /** Saved generators, and the one open in the wizard ('new' for a new one). */
+  protected readonly generators = signal<Generator[]>([]);
+  protected readonly generating = signal<Generator | 'new' | null>(null);
+  protected readonly deletingGenerator = signal<Generator | null>(null);
+  /** The plugin configuration being set up for a shared environment. */
+  protected readonly settingUp = signal<{ name: string; req: Requirement } | null>(null);
   protected readonly shareFailed = (key: string) => this.message.set(this.transloco.translate(key));
   protected readonly closeReview = () => this.reviewing.set(null);
   /** The reviewed environment's commands are approved: start it. */
@@ -64,6 +76,13 @@ export class EnvironmentsPanel {
   protected readonly asking = signal<{ env: Environment; from: StepId; mine?: boolean } | null>(null);
   protected readonly importing = signal(false);
   protected readonly message = signal<string | null>(null);
+  /** Text typed in the filter: environments whose name or description has it. */
+  protected readonly filter = signal('');
+  protected readonly shown = computed(() => {
+    const q = this.filter().trim().toLowerCase();
+    const list = this.store.list();
+    return q ? list.filter((e) => `${e.name}\n${e.description ?? ''}`.toLowerCase().includes(q)) : list;
+  });
   protected readonly hostNames = computed(() => new Map(this.hosts.hosts().map((h) => [h.id, h.name])));
   protected values: Record<string, string> = {};
   /** Personal values missing in some environments, asked all at once. */
@@ -79,6 +98,11 @@ export class EnvironmentsPanel {
 
   constructor() {
     void this.store.load().catch((err) => this.fail(err));
+    void this.loadGenerators();
+    void this.pluginApi.plugins().then(
+      (list) => this.pluginNames.set(new Map(list.map((p) => [p.id, p.name]))),
+      () => undefined,
+    );
     if (!this.hosts.loaded()) {
       void this.hosts.load().catch(() => undefined);
     }
@@ -88,6 +112,60 @@ export class EnvironmentsPanel {
   /** The hosts, tunnels, layout or plugin the environment names and this computer lacks. */
   protected absentRefs(env: Environment): string {
     return (env.missing ?? []).map((m) => m.name).join(', ');
+  }
+
+  private async loadGenerators(): Promise<void> {
+    this.generators.set(await this.envApi.generators().catch(() => []));
+  }
+
+  /** The wizard made or updated n environments. */
+  protected async onGenerated(n: number): Promise<void> {
+    this.generating.set(null);
+    await this.store.load();
+    await this.loadGenerators();
+    this.message.set(this.transloco.translate('environments.generator.done', { n }));
+  }
+
+  protected async confirmDeleteGenerator(): Promise<void> {
+    const g = this.deletingGenerator();
+    this.deletingGenerator.set(null);
+    if (g) {
+      await this.envApi.deleteGenerator(g.id).catch((err) => this.fail(err));
+      await this.loadGenerators();
+    }
+  }
+
+  /** Plugin configurations the environment needs and says how to set up. */
+  protected pluginNeeds(env: Environment): { name: string; req: Requirement }[] {
+    return (env.missing ?? []).flatMap((m) => (m.kind === 'plugin' && m.plugin ? [{ name: m.name, req: m.plugin }] : []));
+  }
+
+  protected pluginName(id: string): string {
+    return this.pluginNames().get(id) ?? id;
+  }
+
+  /** The shared settings, shown before anything is set up. */
+  protected requirementText(req: Requirement): string {
+    const lines = Object.entries(req.settings ?? {}).map(([k, v]) => `${k} = ${v}`);
+    return lines.length ? lines.join('\n') : this.transloco.translate('environments.setUpPluginNoSettings');
+  }
+
+  /** Sets up the configuration (after the user saw its settings) and links
+   * it to every environment waiting for it. */
+  protected async setUpPlugin(): Promise<void> {
+    const s = this.settingUp();
+    this.settingUp.set(null);
+    if (!s) {
+      return;
+    }
+    try {
+      const cfg = await this.pluginApi.setUpRequirement(s.req);
+      await this.envApi.linkPlugin(s.name, cfg.id);
+      await this.store.load();
+      this.message.set(this.transloco.translate('environments.pluginSetUp', { plugin: this.pluginName(s.req.plugin), name: cfg.name }));
+    } catch (err) {
+      this.fail(err);
+    }
   }
 
   /** Goes to the running environment's terminal used last, or opens one when none is left. */

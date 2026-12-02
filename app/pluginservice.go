@@ -3,7 +3,9 @@ package app
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"os"
 	"os/exec"
@@ -546,4 +548,150 @@ func (s *PluginService) ChooseFile(title string) (string, error) {
 		return "", nil // cancelled
 	}
 	return path, nil
+}
+
+// ErrPluginRequired: something shared needs a plugin this computer does not
+// have (an external one, to install from the store or a file).
+const ErrPluginRequired errs.Code = "plugins.required"
+
+// SetUpRequirement makes this computer's configuration for req, the plugin
+// configuration something shared needs (an environment's login password):
+// the plugin is installed if it is a built-in one, and a configuration with
+// the shared settings is created, unless one already serves it. Personal
+// settings and secrets are left for the user to fill in.
+func (s *PluginService) SetUpRequirement(ctx context.Context, req plugins.Requirement) (PluginConfig, error) {
+	p, err := s.registry.Get(req.Plugin)
+	if err != nil {
+		return PluginConfig{}, errs.New(ErrPluginRequired, errs.Params{"id": req.Plugin})
+	}
+	m := p.Manifest()
+	if id := MatchPluginRequirement(s, ctx, req); id != "" {
+		if cfg, err := s.configs.Get(ctx, id); err == nil {
+			return s.view(ctx, cfg), nil
+		}
+	}
+	if installed, err := s.configs.Installed(ctx); err == nil && !installed[req.Plugin] && !m.BuiltIn {
+		return PluginConfig{}, errs.New(ErrPluginRequired, errs.Params{"id": req.Plugin})
+	}
+	if err := s.Install(ctx, req.Plugin); err != nil {
+		return PluginConfig{}, err
+	}
+	clean := req.Clean(m)
+	name := clean.Name
+	if name == "" {
+		name = m.Name
+	}
+	cfg := plugins.Config{PluginID: req.Plugin, Name: name, Settings: clean.Settings}
+	for i := 2; ; i++ {
+		saved, err := s.SaveConfig(ctx, cfg, nil)
+		if errs.CodeOf(err) != plugins.ErrDuplicate || i > 9 {
+			return saved, err
+		}
+		cfg.Name = fmt.Sprintf("%s (%d)", name, i)
+	}
+}
+
+// PluginRequirement describes configuration id for someone else (nil when
+// there is no such configuration). It is not a method so that Wails does
+// not expose it.
+func PluginRequirement(s *PluginService, ctx context.Context, id string) *plugins.Requirement {
+	if s == nil || id == "" {
+		return nil
+	}
+	cfg, err := s.configs.Get(ctx, id)
+	if err != nil {
+		return nil
+	}
+	p, err := s.registry.Get(cfg.PluginID)
+	if err != nil {
+		return &plugins.Requirement{Plugin: cfg.PluginID, Name: cfg.Name}
+	}
+	r := plugins.RequirementOf(cfg, p.Manifest())
+	return &r
+}
+
+// MatchPluginRequirement is the configuration of this computer that serves
+// req ("" when none does): the same plugin, with the same name or the same
+// shared settings.
+func MatchPluginRequirement(s *PluginService, ctx context.Context, req plugins.Requirement) string {
+	if s == nil {
+		return ""
+	}
+	p, err := s.registry.Get(req.Plugin)
+	if err != nil {
+		return ""
+	}
+	list, err := s.configs.List(ctx)
+	if err != nil {
+		return ""
+	}
+	m := p.Manifest()
+	clean := req.Clean(m)
+	for _, cfg := range list {
+		if clean.Matches(cfg, m) {
+			return cfg.ID
+		}
+	}
+	return ""
+}
+
+// ErrPluginNeeded: a host's login comes from a plugin configuration this
+// computer does not have (shared by a team): params plugin, name, ref.
+const ErrPluginNeeded errs.Code = "plugins.needed"
+
+// NeedRef is the reference a shared host carries for the plugin
+// configuration ref of this computer: hosts.NeedPrefix and what it needs
+// ("" when there is no such configuration). A NeedPrefix reference passes
+// on as it is. It is not a method so that Wails does not expose it.
+func NeedRef(s *PluginService, ctx context.Context, ref string) string {
+	if strings.HasPrefix(ref, hosts.NeedPrefix) {
+		return ref
+	}
+	req := PluginRequirement(s, ctx, ref)
+	if req == nil {
+		return ""
+	}
+	b, _ := json.Marshal(req)
+	return hosts.NeedPrefix + string(b)
+}
+
+// ParseNeedRef reads what a NeedPrefix reference needs.
+func ParseNeedRef(ref string) (plugins.Requirement, bool) {
+	var r plugins.Requirement
+	rest, ok := strings.CutPrefix(ref, hosts.NeedPrefix)
+	if !ok || json.Unmarshal([]byte(rest), &r) != nil || r.Plugin == "" {
+		return plugins.Requirement{}, false
+	}
+	return r, true
+}
+
+// ResolveNeedRef replaces a NeedPrefix reference with this computer's
+// configuration that serves it, when there is one; any other reference is
+// returned as it is.
+func ResolveNeedRef(s *PluginService, ctx context.Context, ref string) string {
+	r, ok := ParseNeedRef(ref)
+	if !ok {
+		return ref
+	}
+	if id := MatchPluginRequirement(s, ctx, r); id != "" {
+		return id
+	}
+	return ref
+}
+
+// NeedBroker answers a NeedPrefix reference: the configuration may have
+// been set up since (then it is used), else the login fails saying which
+// plugin it needs.
+func NeedBroker(s *PluginService, next Broker) Broker {
+	return func(ctx context.Context, ref string, t plugins.Target) (plugins.Credential, error) {
+		if id := ResolveNeedRef(s, ctx, ref); id != ref && next != nil {
+			return next(ctx, id, t)
+		}
+		r, _ := ParseNeedRef(ref)
+		name := r.Plugin
+		if p, err := s.registry.Get(r.Plugin); err == nil {
+			name = p.Manifest().Name
+		}
+		return plugins.Credential{}, errs.New(ErrPluginNeeded, errs.Params{"plugin": name, "name": r.Name, "ref": ref})
+	}
 }

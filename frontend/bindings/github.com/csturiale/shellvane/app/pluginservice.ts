@@ -111,6 +111,17 @@ export function SaveConfig(cfg: plugins$0.Config, secrets: { [_ in string]?: str
 }
 
 /**
+ * SetUpRequirement makes this computer's configuration for req, the plugin
+ * configuration something shared needs (an environment's login password):
+ * the plugin is installed if it is a built-in one, and a configuration with
+ * the shared settings is created, unless one already serves it. Personal
+ * settings and secrets are left for the user to fill in.
+ */
+export function SetUpRequirement(req: plugins$0.Requirement): $CancellablePromise<$models.PluginConfig> {
+    return $Call.ByID(1304796123, req);
+}
+
+/**
  * Store lists the plugins of a store index (url is the index).
  */
 export function Store(url: string): $CancellablePromise<$models.StoreItem[] | null> {

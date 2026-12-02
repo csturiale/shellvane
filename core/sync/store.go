@@ -286,12 +286,20 @@ func (g GitStore) git(ctx context.Context, dir string, args ...string) (string, 
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=", "SSH_ASKPASS=")
 	// The proxy of Settings › Network (git reads only the environment).
 	cmd.Env = append(cmd.Env, netproxy.ChildEnv()...)
+	// Files are kept byte for byte: Git for Windows converts line endings
+	// by default (core.autocrlf), so the same file would differ between
+	// the computers that share it.
+	config := [][2]string{{"core.autocrlf", "false"}, {"core.safecrlf", "false"}}
 	if g.Password != "" {
 		// HTTPS credentials through the environment (git 2.31+), not the
 		// command line, where other processes could read them.
 		auth := base64.StdEncoding.EncodeToString([]byte(g.User + ":" + g.Password))
 		// Scoped to the repository's URL: never sent to another server.
-		cmd.Env = append(cmd.Env, "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=http."+g.Where()+".extraHeader", "GIT_CONFIG_VALUE_0=Authorization: Basic "+auth)
+		config = append(config, [2]string{"http." + g.Where() + ".extraHeader", "Authorization: Basic " + auth})
+	}
+	cmd.Env = append(cmd.Env, fmt.Sprintf("GIT_CONFIG_COUNT=%d", len(config)))
+	for i, kv := range config {
+		cmd.Env = append(cmd.Env, fmt.Sprintf("GIT_CONFIG_KEY_%d=%s", i, kv[0]), fmt.Sprintf("GIT_CONFIG_VALUE_%d=%s", i, kv[1]))
 	}
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
@@ -427,7 +435,9 @@ func (g GitStore) End(ctx context.Context, device string) error {
 // EndExclusive commits and pushes a file several people write (a team
 // file). When someone pushed meanwhile it does not merge: it drops the
 // local commit, resets the clone to the remote and returns ErrGitConflict,
-// for the caller to redo its change on the new version.
+// for the caller to redo its change on the new version. Any other refusal
+// (credentials, network, a protected branch, a hook) drops the commit too
+// and is returned as it is: redoing the change would only fail again.
 func (g GitStore) EndExclusive(ctx context.Context, device string) error {
 	if _, err := g.git(ctx, g.Dir, "add", "-A", DirName); err != nil {
 		return err
@@ -439,13 +449,28 @@ func (g GitStore) EndExclusive(ctx context.Context, device string) error {
 		"commit", "--quiet", "-m", "Shellvane team: "+device); err != nil {
 		return err
 	}
-	if _, err := g.git(ctx, g.Dir, "push", "--quiet", "-u", "origin", "HEAD"); err == nil {
+	out, pushErr := g.git(ctx, g.Dir, "push", "--quiet", "-u", "origin", "HEAD")
+	if pushErr == nil {
 		return nil
 	}
-	if err := g.ResetToRemote(ctx); err != nil {
+	if err := g.ResetToRemote(ctx); err != nil && pushRejected(out) {
 		return err
 	}
+	if !pushRejected(out) {
+		return pushErr
+	}
 	return errs.New(ErrGitConflict, nil)
+}
+
+// pushRejected tells whether git refused a push because the remote branch
+// moved on (someone pushed first), not for another reason: a server hook
+// or a protected branch is a "remote rejected", which retrying cannot fix.
+func pushRejected(out string) bool {
+	o := strings.ToLower(out)
+	if strings.Contains(o, "[remote rejected]") {
+		return false
+	}
+	return strings.Contains(o, "[rejected]") || strings.Contains(o, "non-fast-forward") || strings.Contains(o, "fetch first")
 }
 
 // ResetToRemote makes the clone match the remote branch, dropping local

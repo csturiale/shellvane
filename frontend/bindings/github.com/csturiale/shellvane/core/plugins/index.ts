@@ -5,6 +5,7 @@ export type {
     Action,
     Config,
     Panel,
+    Requirement,
     Result,
     Setting,
     SyncResult,

@@ -49,6 +49,19 @@ export interface Panel {
 }
 
 /**
+ * Requirement is a plugin configuration that something shared needs (an
+ * environment's login password, a host group's credentials): the plugin,
+ * the configuration's name, and the settings that can go to someone else.
+ * Secrets, paths of this computer and personal values (a user name, an
+ * e-mail) never do: whoever receives it adds their own.
+ */
+export interface Requirement {
+    "plugin": string;
+    "name": string;
+    "settings"?: { [_ in string]?: string } | null;
+}
+
+/**
  * Result is the outcome of an action.
  */
 export interface Result {
@@ -87,6 +100,12 @@ export interface Setting {
      * offer the system's chooser), "" for text.
      */
     "kind"?: string;
+
+    /**
+     * Personal is a value of one person (their user name, their e-mail):
+     * it stays on their computer when the configuration is shared.
+     */
+    "personal"?: boolean;
 }
 
 /**

@@ -458,3 +458,21 @@ func TestCyberArkWebLoginFill(t *testing.T) {
 		t.Fatalf("the window got %+v", got)
 	}
 }
+
+// What a CyberArk configuration shares with a colleague: the PVWA and how
+// to sign in, never the person's user, sign-in e-mail or Safe.
+func TestCyberArkSharesNoPersonalSetting(t *testing.T) {
+	cfg := plugins.Config{PluginID: "cyberark", Name: "CyberArk shop", Settings: map[string]string{
+		"url": "https://vault.example.com", "authMethod": "SAML", "safe": "ADM_a123456",
+		"username": "a123456", "webLoginUser": "alice@example.com", "clientCert": "/Users/alice/c.pem",
+	}}
+	r := plugins.RequirementOf(cfg, CyberArk{}.Manifest())
+	if r.Settings["url"] == "" || r.Settings["authMethod"] != "SAML" {
+		t.Fatalf("shared settings: %+v", r.Settings)
+	}
+	for _, k := range []string{"safe", "username", "webLoginUser", "clientCert"} {
+		if _, ok := r.Settings[k]; ok {
+			t.Errorf("%s was shared", k)
+		}
+	}
+}

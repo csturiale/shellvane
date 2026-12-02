@@ -4,6 +4,8 @@ An environment starts, in order and with one click, everything you need to work 
 
 Typical case: a GKE cluster reachable only from a bastion. The environment logs in with `gcloud`, connects to the bastion, runs `get-credentials` there, opens a SOCKS tunnel, and opens local terminals where `kubectl` talks to the cluster through the tunnel.
 
+With more than five environments, **Filter environments** at the top of the panel shows only those whose name or description holds what you type.
+
 [Open Environments](shellvane:view/environments)
 
 ## Steps {#steps}
@@ -33,6 +35,8 @@ Logins needed on the jump host go in its commands, e.g. `gcloud auth login --no-
 ### Login password from a credential plugin {#login-secret}
 
 When the sign-in page that the login opens needs a password kept in a password manager, set **Password for the login**. The field appears once a credential plugin is configured in **Plugins** (CyberArk, Conjur, HashiCorp Vault…) or a login is shared in a team. Choose the plugin configuration and the account **as it is in the vault**: its **user** (for example the directory account `a123456`) and, when it is not the plugin's own, its **Safe**; the **address** is optional and needed only when several accounts share the user. This account need not be the one you sign in with: put the sign-in email in the login command, e.g. `gcloud auth login alice.admin@example.com --update-adc`, and the sign-in page opens on that account. Variables work in these fields.
+
+An exported or team-shared environment carries the plugin configuration it reads the password from: which plugin (CyberArk, Conjur…) and its settings that are not secret or personal (for CyberArk the PVWA's address and the sign-in method and pages). A computer with a configuration of the same name, or of the same plugin with the same settings, uses it. Otherwise the environment shows **Set up CyberArk** (or the plugin's name): it shows the shared settings, to check before anything is created (the address above all, since the password will be read from there), then installs the built-in plugin, creates the configuration and links it to every environment that needs it. The **user** and the **Safe** of the login password's account, when written as values, go out as personal variables (`{{user}}`, `{{safe}}`): whoever receives the environment is asked for theirs at the first start. Your own user, Safe, password and certificate are never shared: add them in **Plugins** if the configuration asks for them. A plugin that is not built in must be installed first (store or file).
 
 When the check fails, Shellvane first reads the account's password from the plugin, signing in to it if needed (for CyberArk, with its MFA or the browser sign-in; the session is then reused), copies it to the clipboard for 45 seconds (configurable in Settings) and only then runs the login: paste the password in the sign-in page. The password is never saved, shown or written in the terminal, and the clipboard is cleared afterwards unless you copied something else. If the password cannot be read, the step says why and the login runs anyway, so you can type it. While the password is being read, **Skip the password** goes on without it (for example when the vault opened in your browser and you prefer to copy the password from there).
 
@@ -95,6 +99,17 @@ The usual script (find the cluster, get its credentials, `ssh -L port:endpoint:4
 3. In step 3 tick the tunnel, in step 4 choose it as the kubectl tunnel. Use **Choices** on the variables to pick the cluster when the environment starts.
 
 Starting it logs in when needed, writes the context, opens the tunnel and opens local terminals where `kubectl`, `helm` and `k9s` reach the cluster; the address and TLS name are set in the pane's own kubectl file, so your kubeconfig keeps the real endpoint. One environment per stage (sit, uat, prd), each with its own jump host and tunnel.
+
+## Generate environments {#generator}
+
+When several environments differ only by a few values (a cluster's project and stage, the jump host, the tunnel's port), make one that works and generate the others from it: the wand at the top of the panel, **Generate environments from one**.
+
+1. **From an environment**: choose it and write the values that change, as they appear in it, each with a name: `app` = `shop`, `stage` = `prd`, `project` = `shop-prd-001`, `jump` = `bastion-a`, `port` = `10900`. Each becomes a parameter, `{{stage}}`, wherever that value stands as a whole word (`shop` is not taken inside `shopping`; longer values first, so `shop-prd-001` before `shop`). Its variables, such as a personal `{{googleEmail}}`, stay variables.
+2. **One row per environment**: the parameters highlighted in the environment, to check, then a grid with one row per environment. The first is the environment you started from; **Duplicate the row** and change what differs. The name each row gives is shown next to it.
+3. **Tunnels**: a SOCKS tunnel per row, through the row's jump host on its port, like the environment you started from (detected from it). A tunnel of the same name is updated instead of made twice.
+4. **Preview**: which environments are created, updated, or taken over (one with that name already there, made by hand or imported: it is updated in place, so the personal values given to it stay). **Generate** does it.
+
+The generator stays under **Generators**: change it and generate again to update all its environments (a command, a new row). A row taken out lists its environment in the preview; it is deleted with its tunnel only if you tick it, otherwise it stays, no longer generated. Deleting a generator leaves its environments.
 
 ## Share {#share}
 

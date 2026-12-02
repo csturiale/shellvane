@@ -2,9 +2,9 @@ import { Injectable } from '@angular/core';
 
 import { EnvironmentService } from '../../../../bindings/github.com/csturiale/shellvane/app';
 import type { CopiedSecret, LoginCheck } from '../../../../bindings/github.com/csturiale/shellvane/app';
-import type { Environment } from '../../../../bindings/github.com/csturiale/shellvane/core/environments';
+import type { Environment, Generator, GeneratorPlan } from '../../../../bindings/github.com/csturiale/shellvane/core/environments';
 
-export type { CopiedSecret, Environment, LoginCheck };
+export type { CopiedSecret, Environment, Generator, GeneratorPlan, LoginCheck };
 
 /** Environments. Tests replace this class with a fake. */
 @Injectable({ providedIn: 'root' })
@@ -32,7 +32,27 @@ export class EnvironmentApi {
   export(id: string): Promise<string> {
     return EnvironmentService.Export(id);
   }
+  /** Links a configuration to the environments waiting for name. */
+  linkPlugin(name: string, configId: string): Promise<number> {
+    return EnvironmentService.LinkPlugin(name, configId);
+  }
   import(text: string): Promise<Environment> {
     return EnvironmentService.Import(text);
+  }
+  async generators(): Promise<Generator[]> {
+    return (await EnvironmentService.Generators()) ?? [];
+  }
+  /** A generator from an environment: values (by parameter) become {{parameters}}. */
+  generatorFrom(envId: string, params: string[], values: Record<string, string>): Promise<Generator> {
+    return EnvironmentService.GeneratorFrom(envId, params, values);
+  }
+  planGenerator(g: Generator): Promise<GeneratorPlan> {
+    return EnvironmentService.PlanGenerator(g);
+  }
+  generate(g: Generator, deleteRemoved: boolean): Promise<Generator> {
+    return EnvironmentService.Generate(g, deleteRemoved);
+  }
+  deleteGenerator(id: string): Promise<void> {
+    return EnvironmentService.DeleteGenerator(id);
   }
 }

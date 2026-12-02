@@ -7,6 +7,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 
 	"golang.org/x/net/webdav"
@@ -237,5 +239,74 @@ func TestGitFindsTheDataOnAnotherBranch(t *testing.T) {
 	}
 	if got, _ := a.Get(ctx, "team.json"); string(got) != "v2" {
 		t.Fatalf("a reads %q", got)
+	}
+}
+
+// A push the server refuses for another reason than a newer commit (a hook,
+// a protected branch, credentials) is not a conflict: retrying the change
+// would only fail again, so the real error comes back at once.
+func TestGitExclusiveOtherRefusal(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil || runtime.GOOS == "windows" {
+		t.Skip("git with a shell hook needed")
+	}
+	ctx := context.Background()
+	remote := filepath.Join(t.TempDir(), "team.git")
+	if out, err := exec.Command("git", "init", "--quiet", "--bare", remote).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v %s", err, out)
+	}
+	hook := filepath.Join(remote, "hooks", "pre-receive")
+	if err := os.WriteFile(hook, []byte("#!/bin/sh\necho 'protected branch' >&2\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	a := GitStore{Remote: remote, Dir: filepath.Join(t.TempDir(), "a")}
+	if err := a.Begin(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Put(ctx, "team.json", []byte("a1")); err != nil {
+		t.Fatal(err)
+	}
+	err := a.EndExclusive(ctx, "a")
+	if err == nil || errs.CodeOf(err) == ErrGitConflict {
+		t.Fatalf("refused by a hook: %v", err)
+	}
+	if !strings.Contains(err.Error(), "protected branch") {
+		t.Fatalf("the server's reason is lost: %v", err)
+	}
+}
+
+// Git for Windows converts line endings by default (core.autocrlf): the
+// store keeps the files as they are, so every computer reads the same bytes.
+func TestGitKeepsLineEndings(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	global := filepath.Join(t.TempDir(), "gitconfig")
+	os.WriteFile(global, []byte("[core]\n\tautocrlf = true\n"), 0o600)
+	t.Setenv("GIT_CONFIG_GLOBAL", global)
+	ctx := context.Background()
+	remote := filepath.Join(t.TempDir(), "team.git")
+	if out, err := exec.Command("git", "init", "--quiet", "--bare", remote).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v %s", err, out)
+	}
+	a := GitStore{Remote: remote, Dir: filepath.Join(t.TempDir(), "a")}
+	b := GitStore{Remote: remote, Dir: filepath.Join(t.TempDir(), "b")}
+	want := "{\n  \"name\": \"shop-prd\"\n}\n"
+	if err := a.Begin(ctx); err != nil {
+		t.Fatal(err)
+	}
+	a.Put(ctx, "team.json", []byte(want))
+	if err := a.EndExclusive(ctx, "a"); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Begin(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := b.Get(ctx, "team.json"); string(got) != want {
+		t.Fatalf("b reads %q", got)
+	}
+	// Written again unchanged: nothing to commit, nothing pushed.
+	b.Put(ctx, "team.json", []byte(want))
+	if out, _ := b.Run(ctx, b.Dir, "status", "--porcelain"); out != "" {
+		t.Fatalf("an unchanged file shows as changed: %q", out)
 	}
 }

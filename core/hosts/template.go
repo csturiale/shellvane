@@ -103,15 +103,25 @@ func ExportTemplate(inv Inventory, groupID string, withHosts bool) (Template, er
 	return ExportTemplateKeeping(inv, groupID, withHosts, nil)
 }
 
-// ExportTemplateKeeping is ExportTemplate keeping the credential settings
-// that keep accepts (team logins, valid on every member's computer).
-func ExportTemplateKeeping(inv Inventory, groupID string, withHosts bool, keep func(ref string) bool) (Template, error) {
+// NeedPrefix starts a credential reference to a plugin configuration that
+// the computer receiving it may not have: the rest is what it needs (the
+// plugin, the configuration's name, its shareable settings, as JSON). Its
+// broker fails with what to set up; a receiving computer that has such a
+// configuration replaces the reference with it.
+const NeedPrefix = "need:"
+
+// CredentialRefs maps a credential reference of this computer to the one an
+// export carries: "" leaves it out.
+type CredentialRefs func(ref string) string
+
+// ExportTemplateKeeping is ExportTemplate with the credential settings that
+// refs gives (team logins, valid on every member's computer, or a plugin
+// configuration described by what it needs).
+func ExportTemplateKeeping(inv Inventory, groupID string, withHosts bool, refs CredentialRefs) (Template, error) {
 	clean := func(s settings.Settings) settings.Settings {
 		cred := s.CredentialPlugin
 		s = templateSettings(s)
-		if cred != nil && keep != nil && keep(*cred) {
-			s.CredentialPlugin = cred
-		}
+		s.CredentialPlugin = mapRef(cred, refs)
 		return s
 	}
 	children := map[string][]Group{}
@@ -318,8 +328,8 @@ func (r *Repo) ImportTemplate(ctx context.Context, parentID string, t Template) 
 // something that needs them on another computer (an environment shared
 // with a team). As in a template, secrets and settings of this computer
 // are left out, and so are user names (each person has their own); keep
-// keeps the credential settings it accepts.
-func (r *Repo) ExportHosts(ctx context.Context, ids []string, keep func(ref string) bool) ([]TemplateHost, error) {
+// gives the credential settings (see ExportTemplateKeeping).
+func (r *Repo) ExportHosts(ctx context.Context, ids []string, refs CredentialRefs) ([]TemplateHost, error) {
 	inv, err := r.List(ctx)
 	if err != nil {
 		return nil, err
@@ -354,9 +364,7 @@ func (r *Repo) ExportHosts(ctx context.Context, ids []string, keep func(ref stri
 		}
 		cred := s.CredentialPlugin
 		s = templateSettings(s)
-		if cred != nil && keep != nil && keep(*cred) {
-			s.CredentialPlugin = cred
-		}
+		s.CredentialPlugin = mapRef(cred, refs)
 		s.User = nil
 		out = append(out, TemplateHost{Name: h.Name, Hostname: h.Hostname, Tags: h.Tags, Settings: s, Jumps: jumps})
 	}
@@ -377,4 +385,51 @@ func KeepLocalSettings(old, shared settings.Settings) settings.Settings {
 	shared.WakeBroadcast = old.WakeBroadcast
 	shared.KnockSequence = old.KnockSequence
 	return shared
+}
+
+func mapRef(ref *string, refs CredentialRefs) *string {
+	if ref == nil || refs == nil {
+		return nil
+	}
+	if out := refs(*ref); out != "" {
+		return &out
+	}
+	return nil
+}
+
+// MapCredentialRefs returns g with the credential references of its
+// settings, hosts and subgroups replaced by fn (a receiving computer
+// resolving NeedPrefix references to its own configurations).
+func (g TemplateGroup) MapCredentialRefs(fn func(ref string) string) TemplateGroup {
+	g.Settings = mapSettingsRef(g.Settings, fn)
+	hs := make([]TemplateHost, len(g.Hosts))
+	for i, h := range g.Hosts {
+		h.Settings = mapSettingsRef(h.Settings, fn)
+		hs[i] = h
+	}
+	g.Hosts = hs
+	gs := make([]TemplateGroup, len(g.Groups))
+	for i, sub := range g.Groups {
+		gs[i] = sub.MapCredentialRefs(fn)
+	}
+	g.Groups = gs
+	return g
+}
+
+// MapHostCredentialRefs is MapCredentialRefs for hosts alone.
+func MapHostCredentialRefs(list []TemplateHost, fn func(ref string) string) []TemplateHost {
+	out := make([]TemplateHost, len(list))
+	for i, h := range list {
+		h.Settings = mapSettingsRef(h.Settings, fn)
+		out[i] = h
+	}
+	return out
+}
+
+func mapSettingsRef(s settings.Settings, fn func(string) string) settings.Settings {
+	if s.CredentialPlugin != nil && fn != nil {
+		ref := fn(*s.CredentialPlugin)
+		s.CredentialPlugin = &ref
+	}
+	return s
 }

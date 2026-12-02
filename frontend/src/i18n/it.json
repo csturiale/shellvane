@@ -264,7 +264,10 @@
         "kubeTunnel": "Il tunnel da cui passa kubectl locale (“{{names}}”) non è su questo computer: crealo o scegline un altro nell'ambiente, altrimenti kubectl non raggiunge il cluster.",
         "workspace": "Il layout “{{names}}” di questo ambiente non è su questo computer: scegline un altro nell'ambiente.",
         "plugin": "Il plugin delle credenziali della password di login (“{{names}}”) non è configurato su questo computer: configuralo in Plugin oppure scegline un altro nell'ambiente."
-      }
+      },
+      "generatorNotFound": "Il generatore non esiste più.",
+      "generatorDuplicate": "“{{name}}” è sia un valore delle righe sia una variabile dell'ambiente: dai al valore un altro nome.",
+      "generatorInvalid": "{field, select, name {Dai un nome al generatore.} params {Indica almeno un valore che cambia.} param {“{name}” non può essere il nome di un valore: solo lettere, cifre, “_”, “-” e “.”.} rows {Aggiungi almeno una riga.} value {Riga {row}: indica un valore per “{name}”.} environmentName {La riga {row} crea un ambiente chiamato “{name}”, come un'altra riga: metti nel nome dell'ambiente un valore che cambia.} port {Riga {row}: la porta del tunnel non è un numero di porta.} other {Il generatore non è valido.}}"
     },
     "sessionlog": {
       "createFailed": "Impossibile creare {{path}}.",
@@ -378,7 +381,9 @@
       "store": "Errore dello store: {{detail}}",
       "checksum": "Il download di {{id}} non corrisponde al suo checksum: non installato.",
       "builtIn": "{{id}} è il nome di un plugin integrato.",
-      "storeSignature": "L'indice dello store dei plugin non è firmato dal progetto Shellvane (o è stato modificato): non viene installato nulla."
+      "storeSignature": "L'indice dello store dei plugin non è firmato dal progetto Shellvane (o è stato modificato): non viene installato nulla.",
+      "required": "Serve il plugin {{id}}, che non è su questo computer: installalo dallo store o da un file in Plugin, poi riprova.",
+      "needed": "Il login di questo host viene da {{plugin}} (“{{name}}”), che non è configurato su questo computer: configuralo da questo pannello."
     },
     "gallery": {
       "unavailable": "La galleria non è leggibile ({{detail}}).",
@@ -1613,7 +1618,73 @@
     "expiredNotice": "{{name}}: il login è scaduto, i suoi terminali non raggiungono il cluster.",
     "relogin": "Rifai il login",
     "showTerminal": "Vai al suo terminale (l’ultimo usato)",
-    "missingRefs": "Non presenti su questo computer (indicati dall'importazione o dal team): {{names}}. L'ambiente si ferma al passo che li richiede finché non ne scegli altri qui."
+    "missingRefs": "Non presenti su questo computer (indicati dall'importazione o dal team): {{names}}. L'ambiente si ferma al passo che li richiede finché non ne scegli altri qui.",
+    "filter": "Filtra gli ambienti",
+    "noMatch": "Nessun ambiente corrisponde.",
+    "setUpPlugin": "Configura {{plugin}}",
+    "setUpPluginTitle": "Configurare {{plugin}} come “{{name}}”?",
+    "setUpPluginMessage": "Chi ha creato l'ambiente ha condiviso queste impostazioni di {{plugin}}. Controllale, soprattutto l'indirizzo: la password del login verrà letta da lì.\n\n{{settings}}\n\nIl tuo utente, la tua password e il tuo certificato non vengono condivisi: aggiungili in Plugin se questa configurazione li richiede.",
+    "setUpPluginNoSettings": "(nessuna impostazione condivisa)",
+    "setUpPluginConfirm": "Configura",
+    "pluginSetUp": "{{plugin}} è configurato come “{{name}}” e collegato agli ambienti che lo richiedono. Aggiungi il tuo utente o la tua password in Plugin se li chiede.",
+    "generator": {
+      "open": "Genera ambienti da uno esistente",
+      "title": "Genera ambienti",
+      "editTitle": "Modifica il generatore",
+      "list": "Generatori",
+      "rows": "{n, plural, one {# ambiente} other {# ambienti}}",
+      "edit": "Modifica e rigenera",
+      "delete": "Elimina il generatore",
+      "deleteTitle": "Eliminare il generatore?",
+      "deleteMessage": "“{{name}}” viene eliminato; gli ambienti che ha creato restano come sono.",
+      "step": {
+        "source": "Da un ambiente",
+        "rows": "Una riga per ambiente",
+        "tunnel": "Tunnel",
+        "preview": "Anteprima"
+      },
+      "sourceHint": "Parti da un ambiente che funziona. Gli altri verranno creati da questo: scrivi qui sotto i valori che cambiano da un ambiente all'altro, così come compaiono in questo.",
+      "from": "Ambiente",
+      "chooseEnvironment": "Scegli un ambiente",
+      "valuesHint": "Per esempio app = shop, stage = prd, progetto = shop-prd-001, jump = bastion-a, porta = 10900. Ognuno diventa un parametro, {{example}}, ovunque quel valore compare come parola intera.",
+      "paramName": "Nome",
+      "paramValue": "Valore in questo ambiente",
+      "addValue": "Aggiungi un valore",
+      "needValues": "Scegli l'ambiente e indica almeno un valore che cambia.",
+      "defaultName": "{{name}} e gli altri",
+      "name": "Nome del generatore",
+      "templateHint": "I parametri nell'ambiente (evidenziati): controlla che ogni valore sia stato preso dove deve.",
+      "field": {
+        "name": "Nome",
+        "description": "Descrizione",
+        "prepare": "Preparazione",
+        "host": "Jump host",
+        "tunnels": "Tunnel",
+        "context": "Contesto kubectl",
+        "gcloud": "Profilo gcloud"
+      },
+      "rowsHint": "Ogni riga crea un ambiente. La prima è l'ambiente da cui sei partito; duplicala e cambia solo ciò che è diverso.",
+      "environment": "Ambiente",
+      "addRow": "Aggiungi una riga",
+      "duplicate": "Duplica la riga",
+      "remove": "Rimuovi",
+      "tunnelOn": "Crea un tunnel SOCKS per ogni riga",
+      "tunnelHint": "Attraverso il jump host della riga, sulla sua porta locale, come fa l'ambiente da cui sei partito. Un tunnel esistente con lo stesso nome viene aggiornato invece di essere creato due volte.",
+      "tunnelHost": "Jump host",
+      "tunnelPort": "Porta locale",
+      "tunnelName": "Nome del tunnel",
+      "plan": {
+        "create": "Creati:",
+        "update": "Aggiornati:",
+        "adopt": "Adottati (già presenti con quel nome):",
+        "delete": "Non più nelle righe:"
+      },
+      "deleteRemoved": "Elimina questi ambienti e i loro tunnel (altrimenti restano, non più generati)",
+      "generate": "Genera",
+      "next": "Avanti",
+      "back": "Indietro",
+      "done": "{n, plural, one {# ambiente generato} other {# ambienti generati}}."
+    }
   },
   "logs": {
     "title": "Log e registrazioni",

@@ -113,9 +113,12 @@ func main() {
 	brokers := map[string]app.Broker{}
 	extensionServices := app.ExtensionServices(app.ExtensionDeps{
 		DB: db, Vault: vaultStore, Sessions: sessions, DataDir: dataDir, Emit: emitter, Options: serviceOptions,
-		Hosts: repo, Environments: environments.New(db), Tunnels: tunnel.NewRepo(db), Snippets: snippets.New(db), Workspaces: workspaces.New(db), Rules: rules,
+		Hosts: repo, Environments: environments.New(db), Tunnels: tunnel.NewRepo(db), Snippets: snippets.New(db), Workspaces: workspaces.New(db), Rules: rules, Plugins: pluginService,
 		AddBroker: func(prefix string, b app.Broker) { brokers[prefix] = b },
 	})
+	// Hosts shared by a team may name a plugin configuration this computer
+	// does not have yet: their broker says which one to set up.
+	brokers[hosts.NeedPrefix] = app.NeedBroker(pluginService, app.PluginBroker(pluginService))
 	app.EnableBrokers(sessions, app.RouteBrokers(app.PluginBroker(pluginService), brokers))
 	procedureService := app.NewProcedureService(dataDir, func(name string, data any) { emit(name, data) })
 	// A page sent while the app starts may sit on the clipboard, which is
@@ -133,6 +136,7 @@ func main() {
 	}
 	environmentService := app.NewEnvironmentService(environments.New(db), repo, tunnel.NewRepo(db), workspaces.New(db))
 	app.EnableEnvironmentLogin(environmentService, sessions, plugins.NewConfigs(db), dataDir)
+	app.EnablePluginRequirements(environmentService, pluginService)
 
 	wailsApp := application.New(application.Options{
 		Name:        "Shellvane",

@@ -3,6 +3,10 @@
 
 export type {
     Environment,
+    GeneratedLink,
+    Generator,
+    GeneratorPlan,
+    GeneratorTunnel,
     LocalKube,
     LocalLogin,
     LoginSecret,

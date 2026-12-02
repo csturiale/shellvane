@@ -152,6 +152,9 @@
         <p class="error">{{ t(pane().error?.key ?? 'errors.internal', pane().error?.params ?? {}) }}</p>
         <div class="actions">
           <button type="button" class="btn primary" (click)="store.reconnect(pane().key)">{{ t('sessions.retry') }}</button>
+          @if (neededPlugin(); as need) {
+            <button type="button" class="btn" (click)="settingUpPlugin.set(true)">{{ t('environments.setUpPlugin', { plugin: need.plugin }) }}</button>
+          }
           @if (pane().error?.key === 'errors.ssh.hostKeyChanged') {
             <button type="button" class="btn danger" (click)="replacingKey.set(true)">{{ t('sessions.changedKey.replace') }}</button>
           }
@@ -162,6 +165,15 @@
         </div>
         @if (hostKeyNote(); as n) {
           <p class="hint">{{ n }}</p>
+        }
+        @if (settingUpPlugin() && neededPlugin(); as need) {
+          <app-confirm-dialog
+            [heading]="t('environments.setUpPluginTitle', { plugin: need.plugin, name: need.req.name })"
+            [message]="t('environments.setUpPluginMessage', { plugin: need.plugin, settings: need.settings || t('environments.setUpPluginNoSettings') })"
+            [confirmLabel]="t('environments.setUpPluginConfirm')"
+            (confirmed)="setUpPlugin()"
+            (cancelled)="settingUpPlugin.set(false)"
+          />
         }
         @if (replacingKey() && pane().error; as e) {
           <app-confirm-dialog

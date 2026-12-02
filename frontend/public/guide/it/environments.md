@@ -4,6 +4,8 @@ Un ambiente avvia, in ordine e con un clic, tutto ciò che serve per lavorare su
 
 Caso tipico: un cluster GKE raggiungibile solo da un bastion. L'ambiente fa il login con `gcloud`, si connette al bastion, lì esegue `get-credentials`, apre un tunnel SOCKS e apre terminali locali in cui `kubectl` parla con il cluster attraverso il tunnel.
 
+Con più di cinque ambienti, **Filtra gli ambienti** in cima al pannello mostra solo quelli il cui nome o la cui descrizione contiene ciò che scrivi.
+
 [Apri Ambienti](shellvane:view/environments)
 
 ## Passi {#steps}
@@ -33,6 +35,8 @@ I login necessari sul jump host vanno nei suoi comandi, ad esempio `gcloud auth 
 ### Password del login da un plugin delle credenziali {#login-secret}
 
 Quando la pagina di accesso che il login apre richiede una password conservata in un gestore di password, imposta **Password per il login**. Il campo compare quando in **Plugin** è configurato un plugin delle credenziali (CyberArk, Conjur, HashiCorp Vault…) o quando un login è condiviso in un team. Scegli la configurazione del plugin e l'account **come è registrato nel vault**: il suo **utente** (ad esempio l'account di dominio `a123456`) e, se non è quella del plugin, la sua **Safe**; l'**indirizzo** è facoltativo e serve solo se più account hanno lo stesso utente. Questo account non deve per forza essere quello con cui accedi: metti l'email di accesso nel comando di login, ad esempio `gcloud auth login alice.admin@example.com --update-adc`, e la pagina di accesso si apre su quell'account. In questi campi funzionano le variabili.
+
+Un ambiente esportato o condiviso nel team porta con sé la configurazione del plugin da cui legge la password: quale plugin (CyberArk, Conjur…) e le impostazioni che non sono segrete né personali (per CyberArk l'indirizzo del PVWA e il metodo e le pagine di accesso). Un computer con una configurazione dello stesso nome, o dello stesso plugin con le stesse impostazioni, usa quella. Altrimenti l'ambiente mostra **Configura CyberArk** (o il nome del plugin): fa vedere le impostazioni condivise, da controllare prima che venga creato qualcosa (soprattutto l'indirizzo, perché la password verrà letta da lì), poi installa il plugin integrato, crea la configurazione e la collega a tutti gli ambienti che la richiedono. L'**utente** e il **Safe** dell'account della password del login, se scritti come valori, escono come variabili personali (`{{user}}`, `{{safe}}`): chi riceve l'ambiente si vede chiedere i propri al primo avvio. Il tuo utente, il tuo Safe, la tua password e il tuo certificato non vengono mai condivisi: aggiungili in **Plugin** se la configurazione li chiede. Un plugin non integrato va installato prima (store o file).
 
 Quando la verifica fallisce, Shellvane legge prima la password dell'account dal plugin, accedendo se serve (per CyberArk, con il suo MFA o l'accesso dal browser; la sessione viene poi riusata), la copia negli appunti per 45 secondi (configurabili nelle Impostazioni) e solo dopo esegue il login: incolla la password nella pagina di accesso. La password non viene mai salvata, mostrata né scritta nel terminale, e gli appunti vengono svuotati dopo, a meno che tu non abbia copiato altro. Se la password non si può leggere, il passo dice perché e il login parte comunque, così puoi scriverla tu. Mentre la password viene letta, **Salta la password** prosegue senza (per esempio quando il vault si è aperto nel browser e preferisci copiare la password da lì).
 
@@ -95,6 +99,17 @@ Il solito script (trova il cluster, ne prende le credenziali, `ssh -L porta:endp
 3. Nel passo 3 spunta il tunnel, nel passo 4 sceglilo come tunnel di kubectl. Usa le **scelte** delle variabili per selezionare il cluster all'avvio.
 
 Avviandolo esegue il login se serve, scrive il contesto, apre il tunnel e apre terminali locali in cui `kubectl`, `helm` e `k9s` raggiungono il cluster; indirizzo e nome TLS sono impostati nel file kubectl del singolo pannello, quindi il tuo kubeconfig mantiene l'endpoint reale. Un ambiente per stadio (sit, uat, prd), ognuno con il suo jump host e tunnel.
+
+## Genera ambienti {#generator}
+
+Quando più ambienti differiscono solo per pochi valori (progetto e stage di un cluster, il jump host, la porta del tunnel), creane uno che funziona e genera gli altri da quello: la bacchetta in cima al pannello, **Genera ambienti da uno esistente**.
+
+1. **Da un ambiente**: sceglilo e scrivi i valori che cambiano, così come compaiono, ognuno con un nome: `app` = `shop`, `stage` = `prd`, `progetto` = `shop-prd-001`, `jump` = `bastion-a`, `porta` = `10900`. Ognuno diventa un parametro, `{{stage}}`, ovunque quel valore compare come parola intera (`shop` non viene preso dentro `shopping`; prima i valori più lunghi, quindi `shop-prd-001` prima di `shop`). Le sue variabili, come un `{{googleEmail}}` personale, restano variabili.
+2. **Una riga per ambiente**: i parametri evidenziati nell'ambiente, da controllare, poi una griglia con una riga per ambiente. La prima è l'ambiente da cui sei partito; **Duplica la riga** e cambia ciò che è diverso. Accanto a ogni riga compare il nome che darà.
+3. **Tunnel**: un tunnel SOCKS per riga, attraverso il jump host della riga sulla sua porta, come l'ambiente di partenza (rilevato da quello). Un tunnel con lo stesso nome viene aggiornato invece di essere creato due volte.
+4. **Anteprima**: quali ambienti vengono creati, aggiornati o adottati (uno con quel nome già presente, creato a mano o importato: viene aggiornato al suo posto, così i valori personali che gli hai dato restano). **Genera** lo fa.
+
+Il generatore resta sotto **Generatori**: modificalo e genera di nuovo per aggiornare tutti i suoi ambienti (un comando, una riga nuova). Una riga tolta mostra il suo ambiente nell'anteprima; viene eliminato con il suo tunnel solo se lo spunti, altrimenti resta, non più generato. Eliminare un generatore lascia i suoi ambienti.
 
 ## Condividi {#share}
 

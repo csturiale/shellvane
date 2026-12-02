@@ -40,6 +40,9 @@ func (s *SessionService) applyBrokers(ctx context.Context, ht *resolvedHost, own
 	}
 	t := plugins.Target{HostID: ht.id, Name: ht.name, Hostname: ht.target.Host, Port: ht.target.Port, User: ht.target.User}
 	cred, err := s.askBroker(ctx, broker, ht.credentialPlugin, t, *ht, owner)
+	if errs.CodeOf(err) == ErrPluginNeeded {
+		return err // says itself which plugin to set up, and the pane offers it
+	}
 	if err != nil {
 		p := errs.ToPayload(err)
 		detail, _ := p.Params["detail"].(string)

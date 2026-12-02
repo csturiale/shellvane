@@ -806,8 +806,12 @@ func (s *SessionService) handleStream(c *application.StreamConn) {
 		// its output wait a little before being given up.
 		go func() {
 			defer guard.Recover("terminal reattach")
+			grace := reattachGrace
+			if sess.local {
+				grace = localReattachGrace
+			}
 			select {
-			case <-time.After(reattachGrace):
+			case <-time.After(grace):
 			case <-sess.ctx.Done():
 				return
 			}
@@ -826,6 +830,13 @@ func (s *SessionService) handleStream(c *application.StreamConn) {
 // reattachGrace is how long a session whose stream dropped waits for its
 // terminal to open the stream again.
 const reattachGrace = 30 * time.Second
+
+// localReattachGrace is the same for a local shell. Streams drop when the
+// computer sleeps or the system pauses the hidden window (its page stops
+// polling for minutes), and a local shell cannot be opened again like an
+// SSH connection: it waits for its terminal, keeping its output, unless
+// its pane is closed (Close) or the app quits.
+const localReattachGrace = 12 * time.Hour
 
 // endStream ends a session and tells the frontend.
 func (s *SessionService) endStream(sess *session, code int, lost bool) {
