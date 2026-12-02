@@ -90,6 +90,44 @@ export function GeneratorFrom(envID: string, params: string[] | null, values: { 
 }
 
 /**
+ * GeneratorFromModel is a new generator from a model file.
+ */
+export function GeneratorFromModel(text: string): $CancellablePromise<environments$0.Generator> {
+    return $Call.ByID(2160763109, text);
+}
+
+/**
+ * GeneratorModelText is g as a model file, to share or put in a plugin:
+ * its first row is the example, so its values should be made up.
+ */
+export function GeneratorModelText(g: environments$0.Generator): $CancellablePromise<string> {
+    return $Call.ByID(3623951566, g);
+}
+
+/**
+ * GeneratorPresets are the models to generate environments from: the
+ * built-in ones, then those of the installed plugins.
+ */
+export function GeneratorPresets(): $CancellablePromise<environments$0.GeneratorPreset[] | null> {
+    return $Call.ByID(795517228);
+}
+
+/**
+ * GeneratorTemplateText is a generator's model as YAML, to change by hand.
+ */
+export function GeneratorTemplateText(g: environments$0.Generator): $CancellablePromise<string> {
+    return $Call.ByID(473881945, g);
+}
+
+/**
+ * GeneratorWithTemplate replaces g's model with one written as YAML; the
+ * {{names}} it brings that are not its variables become parameters.
+ */
+export function GeneratorWithTemplate(g: environments$0.Generator, text: string): $CancellablePromise<environments$0.Generator> {
+    return $Call.ByID(1619518826, g, text);
+}
+
+/**
  * Generators lists the environment generators.
  */
 export function Generators(): $CancellablePromise<environments$0.Generator[] | null> {

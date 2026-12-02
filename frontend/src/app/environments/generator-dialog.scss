@@ -79,3 +79,68 @@
     color: inherit;
   }
 }
+
+.origin {
+  display: flex;
+  gap: 16px;
+}
+
+.presets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+.preset {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+
+  &.chosen {
+    border-color: var(--accent);
+  }
+
+  span {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  small {
+    color: var(--text-muted);
+  }
+}
+
+.yaml {
+  summary {
+    cursor: pointer;
+    color: var(--text-muted);
+  }
+
+  textarea {
+    width: 100%;
+    font-size: 12px;
+  }
+}
+
+.source {
+  font-style: italic;
+}
+
+textarea[name='modelText'] {
+  width: 100%;
+  font-size: 12px;
+}
+
+.file {
+  align-self: flex-start;
+  cursor: pointer;
+
+  input {
+    display: none;
+  }
+}

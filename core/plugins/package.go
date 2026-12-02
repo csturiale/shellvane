@@ -224,6 +224,8 @@ type StoreEntry struct {
 	// Env are the environment variables the plugin asks for (its manifest's
 	// env), shown before it is installed.
 	Env []string `json:"env,omitempty"`
+	// EnvironmentModels is how many environment models the plugin brings.
+	EnvironmentModels int `json:"environmentModels,omitempty"`
 	// URL of the .zip and its SHA-256, which the download must match.
 	URL    string `json:"url"`
 	SHA256 string `json:"sha256"`

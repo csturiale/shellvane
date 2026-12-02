@@ -1,0 +1,8 @@
+{
+  "id": "environment-models",
+  "name": "Environment models",
+  "version": "1.0.0",
+  "description": "Example models for the environment generator: DigitalOcean Kubernetes behind a jump host, and k3s servers.",
+  "protocol": 1,
+  "environmentModels": ["models/doks.yaml", "models/k3s.yaml"]
+}

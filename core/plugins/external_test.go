@@ -201,3 +201,38 @@ func TestPluginEnvironment(t *testing.T) {
 		t.Fatalf("declared: %q", got)
 	}
 }
+
+// A plugin may bring only environment models, without a command; their
+// paths stay in its folder.
+func TestManifestEnvironmentModels(t *testing.T) {
+	dir := t.TempDir()
+	write := func(manifest string) error {
+		os.WriteFile(filepath.Join(dir, ManifestFile), []byte(manifest), 0o644)
+		_, err := ReadManifest(dir)
+		return err
+	}
+	if err := write(`{"id":"models","name":"x","protocol":1,"environmentModels":["models/a.yaml"]}`); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{
+		`{"id":"models","name":"x","protocol":1}`,
+		`{"id":"models","name":"x","protocol":1,"capabilities":["panel"],"environmentModels":["a.yaml"]}`,
+		`{"id":"models","name":"x","protocol":1,"environmentModels":["../a.yaml"]}`,
+		`{"id":"models","name":"x","protocol":1,"environmentModels":["/etc/a.yaml"]}`,
+		`{"id":"models","name":"x","protocol":1,"environmentModels":["a.json"]}`,
+	} {
+		if err := write(bad); err == nil {
+			t.Errorf("accepted %s", bad)
+		}
+	}
+	os.MkdirAll(filepath.Join(dir, "models"), 0o755)
+	os.WriteFile(filepath.Join(dir, "models", "a.yaml"), []byte("shellvaneModel: 1\n"), 0o644)
+	write(`{"id":"models","name":"x","protocol":1,"environmentModels":["models/a.yaml","models/missing.yaml"]}`)
+	p, err := LoadExternal(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := p.EnvironmentModels(); len(got) != 1 || got["models/a.yaml"] != "shellvaneModel: 1\n" {
+		t.Fatalf("models: %v", got)
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/csturiale/shellvane/core/environments"
+	"github.com/csturiale/shellvane/core/hosts"
 	"github.com/csturiale/shellvane/core/plugins"
 	"github.com/csturiale/shellvane/core/tunnel"
 )
@@ -55,6 +56,48 @@ func (s *EnvironmentService) GeneratorFrom(ctx context.Context, envID string, pa
 	return g, nil
 }
 
+// GeneratorPresets are the models to generate environments from: the
+// built-in ones, then those of the installed plugins.
+func (s *EnvironmentService) GeneratorPresets() []environments.GeneratorPreset {
+	out := environments.Presets()
+	if s.plugins != nil {
+		out = append(out, s.plugins.environmentModels()...)
+	}
+	return out
+}
+
+// GeneratorModelText is g as a model file, to share or put in a plugin:
+// its first row is the example, so its values should be made up.
+func (s *EnvironmentService) GeneratorModelText(g environments.Generator) (string, error) {
+	return environments.ModelText(environments.ModelOf(g))
+}
+
+// GeneratorFromModel is a new generator from a model file.
+func (s *EnvironmentService) GeneratorFromModel(text string) (environments.Generator, error) {
+	m, err := environments.ParseModel(text)
+	if err != nil {
+		return environments.Generator{}, err
+	}
+	return m.Generator(), nil
+}
+
+// GeneratorTemplateText is a generator's model as YAML, to change by hand.
+func (s *EnvironmentService) GeneratorTemplateText(g environments.Generator) (string, error) {
+	return environments.TemplateText(g.Template)
+}
+
+// GeneratorWithTemplate replaces g's model with one written as YAML; the
+// {{names}} it brings that are not its variables become parameters.
+func (s *EnvironmentService) GeneratorWithTemplate(g environments.Generator, text string) (environments.Generator, error) {
+	t, err := environments.ParseTemplate(text)
+	if err != nil {
+		return environments.Generator{}, err
+	}
+	g.Template = t
+	g.Params = environments.TemplateParams(t, g.Params)
+	return g, nil
+}
+
 // SaveGenerator saves a generator without generating.
 func (s *EnvironmentService) SaveGenerator(ctx context.Context, g environments.Generator) (environments.Generator, error) {
 	return s.repo.Generators().Save(ctx, g)
@@ -74,7 +117,18 @@ func (s *EnvironmentService) PlanGenerator(ctx context.Context, g environments.G
 	if err != nil {
 		return environments.GeneratorPlan{}, err
 	}
-	return g.Plan(list), nil
+	plan := g.Plan(list)
+	if g.Host != nil {
+		seen := map[string]bool{}
+		for _, row := range g.Rows {
+			h := g.HostOf(row)
+			if !seen[strings.ToLower(h.Name)] && s.idOf(ctx, "host", h.Name) == "" {
+				plan.Hosts = append(plan.Hosts, h.Name)
+			}
+			seen[strings.ToLower(h.Name)] = true
+		}
+	}
+	return plan, nil
 }
 
 // Generate saves the generator and makes or updates an environment (and
@@ -108,6 +162,11 @@ func (s *EnvironmentService) Generate(ctx context.Context, g environments.Genera
 		form := g.Render(row)
 		name := strings.TrimSpace(form.Name)
 		link := linkOf(name)
+		if g.Host != nil {
+			if err := s.generatedHost(ctx, g.HostOf(row)); err != nil {
+				return environments.Generator{}, err
+			}
+		}
 		tunnelName, tunnelID := "", ""
 		if g.Tunnel != nil {
 			tunnelName, tunnelID = s.generatedTunnel(ctx, g, row, link.Tunnel)
@@ -158,6 +217,24 @@ func (s *EnvironmentService) Generate(ctx context.Context, g environments.Genera
 	return s.repo.Generators().Save(ctx, g)
 }
 
+// generatedHost saves the row's host when this computer has none of that
+// name. One that exists is left as it is: its keys and settings are the
+// user's.
+func (s *EnvironmentService) generatedHost(ctx context.Context, h environments.GeneratorHost) error {
+	if s.idOf(ctx, "host", h.Name) != "" {
+		return nil
+	}
+	in := hosts.HostInput{Name: h.Name, Hostname: h.Address}
+	if h.User != "" {
+		in.Settings.User = &h.User
+	}
+	if port, err := strconv.Atoi(h.Port); err == nil && port > 0 {
+		in.Settings.Port = &port
+	}
+	_, err := s.hosts.CreateHost(ctx, in)
+	return err
+}
+
 // generatedTunnel makes or updates the SOCKS tunnel of a row: the one made
 // before (id), else one of the same name, else a new one. It returns its
 // name and ID ("" when the row's jump host is not on this computer: the
@@ -188,4 +265,38 @@ func (s *EnvironmentService) generatedTunnel(ctx context.Context, g environments
 		return name, ""
 	}
 	return name, p.ID
+}
+
+// environmentModels are the model files the installed plugins bring; one
+// that is not valid is left out.
+func (s *PluginService) environmentModels() []environments.GeneratorPreset {
+	if s.root == "" {
+		return nil
+	}
+	list, _ := plugins.LoadAll(s.root)
+	var out []environments.GeneratorPreset
+	for _, p := range list {
+		man := p.Manifest()
+		if s.builtIn[man.ID] {
+			continue
+		}
+		files := p.EnvironmentModels()
+		for _, f := range man.EnvironmentModels {
+			text, ok := files[f]
+			if !ok {
+				continue
+			}
+			m, err := environments.ParseModel(text)
+			if err != nil {
+				continue
+			}
+			id := m.ID
+			if id == "" {
+				id = f
+			}
+			out = append(out, environments.GeneratorPreset{ID: man.ID + "/" + id, Generator: m.Generator(),
+				Name: m.Name, Description: m.Description, Source: man.Name})
+		}
+	}
+	return out
 }

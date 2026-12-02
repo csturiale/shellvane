@@ -512,6 +512,13 @@ export interface PluginInfo {
     "env"?: string[] | null;
 
     /**
+     * EnvironmentModels are model files of the environment generator
+     * (paths in the plugin's folder, .yaml): a plugin may bring only these,
+     * without a command.
+     */
+    "environmentModels"?: string[] | null;
+
+    /**
      * Missing names the command-line tools the plugin needs and this
      * computer lacks (looked up in PATH).
      */
@@ -806,6 +813,11 @@ export interface StoreItem {
      * env), shown before it is installed.
      */
     "env"?: string[] | null;
+
+    /**
+     * EnvironmentModels is how many environment models the plugin brings.
+     */
+    "environmentModels"?: number;
 
     /**
      * URL of the .zip and its SHA-256, which the download must match.

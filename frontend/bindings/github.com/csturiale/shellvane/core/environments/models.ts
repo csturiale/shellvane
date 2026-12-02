@@ -79,9 +79,27 @@ export interface Generator {
     "tunnel"?: GeneratorTunnel | null;
 
     /**
+     * Host, when set, is the host each row goes through (its jump host),
+     * saved when this computer has none of that name. One that exists is
+     * never changed: its keys and settings are the user's.
+     */
+    "host"?: GeneratorHost | null;
+
+    /**
      * Links are what was generated, by environment name.
      */
     "links"?: { [_ in string]?: GeneratedLink } | null;
+}
+
+/**
+ * GeneratorHost is the host of each row: Name, its address, and the user
+ * and port when not the defaults (all with {{params}}).
+ */
+export interface GeneratorHost {
+    "name": string;
+    "address": string;
+    "user"?: string;
+    "port"?: string;
 }
 
 /**
@@ -98,6 +116,34 @@ export interface GeneratorPlan {
      */
     "adopt": string[] | null;
     "delete": string[] | null;
+
+    /**
+     * Hosts are the hosts that will be saved, missing on this computer.
+     */
+    "hosts": string[] | null;
+}
+
+/**
+ * GeneratorPreset is a built-in model to generate environments from when
+ * none exists yet: the usual setups, with made-up example values in the
+ * first row. Its ID names it in the interface (the name and description
+ * shown are translated there).
+ */
+export interface GeneratorPreset {
+    "id": string;
+    "generator": Generator;
+
+    /**
+     * Name and Description, for a model not built in (a plugin's): shown
+     * as they are. Built-in ones are translated by ID.
+     */
+    "name"?: string;
+    "description"?: string;
+
+    /**
+     * Source is the plugin that brings it ("" when built in).
+     */
+    "source"?: string;
 }
 
 /**

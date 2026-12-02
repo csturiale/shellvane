@@ -20,7 +20,7 @@ Non includere mai password, token, nomi o indirizzi di host interni: il file è 
 
 ## Scrivi un plugin {#write}
 
-Un plugin è una cartella con un `plugin.json` e un programma in qualsiasi linguaggio: il protocollo è in [Plugin › Scrivere un plugin](shellvane:topic/plugins#write) e `examples/plugins/disk-usage` nel repository è un esempio completo. Per provarlo usa **Plugin › Installa da file** con la cartella: per i plugin che installi tu non servono store né firme.
+Un plugin è una cartella con un `plugin.json` e un programma in qualsiasi linguaggio: il protocollo è in [Plugin › Scrivere un plugin](shellvane:topic/plugins#write) e `examples/plugins/disk-usage` nel repository è un esempio completo. Per provarlo usa **Plugin › Installa da file** con la cartella: per i plugin che installi tu non servono store né firme. Un plugin può anche portare solo [modelli d'ambiente](shellvane:topic/plugins#environment-models), file YAML senza programma: `examples/plugins/environment-models`.
 
 ## Pubblica un plugin nello store {#plugins}
 

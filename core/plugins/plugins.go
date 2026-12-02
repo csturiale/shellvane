@@ -64,6 +64,10 @@ type Manifest struct {
 	// every variable with that prefix (AWS_*). The others are not passed:
 	// the user's environment holds agents' sockets and cloud credentials.
 	Env []string `json:"env,omitempty"`
+	// EnvironmentModels are model files of the environment generator
+	// (paths in the plugin's folder, .yaml): a plugin may bring only these,
+	// without a command.
+	EnvironmentModels []string `json:"environmentModels,omitempty"`
 }
 
 // Has tells whether the plugin offers a capability.

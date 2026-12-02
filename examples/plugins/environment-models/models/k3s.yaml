@@ -1,0 +1,21 @@
+# A model of the environment generator. Example values are made up.
+shellvaneModel: 1
+id: k3s
+name: k3s on a server
+description: A terminal on the server with its own kubectl, one environment per server.
+params: [server, address, user]
+example:
+  server: pay-qat-k3s
+  address: 10.0.0.12
+  user: alice
+host:
+  name: "{{server}}"
+  address: "{{address}}"
+  user: "{{user}}"
+template:
+  name: k3s {{server}}
+  remote:
+    host: "{{server}}"
+    terminal: true
+    script:
+      - export KUBECONFIG=/etc/rancher/k3s/k3s.yaml

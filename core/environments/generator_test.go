@@ -128,3 +128,65 @@ func TestGeneratorRepo(t *testing.T) {
 		t.Fatalf("deleted: %v", err)
 	}
 }
+
+// Every built-in model is valid as it comes, its example row included.
+func TestPresetsAreValid(t *testing.T) {
+	for _, p := range Presets() {
+		if err := p.Generator.Check(); err != nil {
+			t.Errorf("%s: %v", p.ID, err)
+		}
+		row := p.Generator.Rows[0]
+		if n := p.Generator.Render(row).Name; strings.Contains(n, "{{") {
+			t.Errorf("%s: name %q", p.ID, n)
+		}
+		if got := TemplateParams(p.Generator.Template, nil); len(got) == 0 {
+			t.Errorf("%s: no parameters in the model", p.ID)
+		}
+	}
+}
+
+// A host needs a name and an address in every row.
+func TestGeneratorHostCheck(t *testing.T) {
+	g := Generator{Name: "g", Template: Environment{Name: "{{s}}"}, Params: []string{"s"},
+		Rows: []map[string]string{{"s": "a"}}, Host: &GeneratorHost{Name: "{{s}}", Address: "", Port: "22"}}
+	if err := g.Check(); err == nil {
+		t.Fatal("a host without address must be refused")
+	}
+	g.Host.Address = "10.0.0.12"
+	g.Host.Port = "x"
+	if err := g.Check(); err == nil {
+		t.Fatal("a bad port must be refused")
+	}
+	g.Host.Port = ""
+	if err := g.Check(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A generator written as a model file and read back is the same model,
+// its first row as the example.
+func TestModelRoundTrip(t *testing.T) {
+	g := Presets()[0].Generator
+	g.Rows = append(g.Rows, map[string]string{"stage": "qat"})
+	g.Links = map[string]GeneratedLink{"x": {Environment: "e1"}}
+	text, err := ModelText(ModelOf(g))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(text, "e1") || !strings.Contains(text, "shellvaneModel: 1") {
+		t.Fatalf("model text:\n%s", text)
+	}
+	m, err := ParseModel(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	back := m.Generator()
+	if len(back.Rows) != 1 || back.Rows[0]["project"] != "shop-prd" || back.Host == nil || back.Tunnel == nil || back.Template.LocalKube.Context != g.Template.LocalKube.Context {
+		t.Fatalf("back: %+v", back)
+	}
+	for _, bad := range []string{"name: x\n", "shellvaneModel: 2\nname: x\n", "shellvaneModel: 1\nname: x\nparams: [a]\nexample: {}\ntemplate: {name: \"{{a}}\"}\n", "shellvaneModel: [\n"} {
+		if _, err := ParseModel(bad); err == nil {
+			t.Errorf("accepted %q", bad)
+		}
+	}
+}

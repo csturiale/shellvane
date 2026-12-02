@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"gopkg.in/yaml.v3"
 
 	"github.com/csturiale/shellvane/core/errs"
 )
@@ -41,6 +42,10 @@ type Generator struct {
 	Rows []map[string]string `json:"rows"`
 	// Tunnel, when set, is a SOCKS tunnel made for each row.
 	Tunnel *GeneratorTunnel `json:"tunnel,omitempty"`
+	// Host, when set, is the host each row goes through (its jump host),
+	// saved when this computer has none of that name. One that exists is
+	// never changed: its keys and settings are the user's.
+	Host *GeneratorHost `json:"host,omitempty"`
 	// Links are what was generated, by environment name.
 	Links map[string]GeneratedLink `json:"links,omitempty"`
 }
@@ -51,6 +56,15 @@ type GeneratorTunnel struct {
 	Host string `json:"host"`
 	Port string `json:"port"`
 	Name string `json:"name"`
+}
+
+// GeneratorHost is the host of each row: Name, its address, and the user
+// and port when not the defaults (all with {{params}}).
+type GeneratorHost struct {
+	Name    string `json:"name"`
+	Address string `json:"address"`
+	User    string `json:"user,omitempty"`
+	Port    string `json:"port,omitempty"`
 }
 
 // GeneratedLink is an environment made by a generator and its tunnel.
@@ -68,6 +82,8 @@ type GeneratorPlan struct {
 	// so the values each person gave them).
 	Adopt  []string `json:"adopt"`
 	Delete []string `json:"delete"`
+	// Hosts are the hosts that will be saved, missing on this computer.
+	Hosts []string `json:"hosts"`
 }
 
 var paramName = regexp.MustCompile(`^[A-Za-z_][\w.-]*$`)
@@ -122,6 +138,17 @@ func (g Generator) Check() error {
 				return bad("port", errs.Params{"row": i + 1})
 			}
 		}
+		if g.Host != nil {
+			h := g.HostOf(row)
+			if h.Name == "" || h.Address == "" {
+				return bad("host", errs.Params{"row": i + 1})
+			}
+			if h.Port != "" {
+				if port, err := strconv.Atoi(h.Port); err != nil || port <= 0 || port > 65535 {
+					return bad("hostPort", errs.Params{"row": i + 1})
+				}
+			}
+		}
 	}
 	return nil
 }
@@ -129,6 +156,57 @@ func (g Generator) Check() error {
 // Render is the environment of one row, in export form.
 func (g Generator) Render(row map[string]string) Environment {
 	return mapStrings(g.Template, func(s string) string { return fill(s, row) })
+}
+
+// HostOf is the row's host, its fields filled and trimmed.
+func (g Generator) HostOf(row map[string]string) GeneratorHost {
+	if g.Host == nil {
+		return GeneratorHost{}
+	}
+	f := func(s string) string { return strings.TrimSpace(fill(s, row)) }
+	return GeneratorHost{Name: f(g.Host.Name), Address: f(g.Host.Address), User: f(g.Host.User), Port: f(g.Host.Port)}
+}
+
+// TemplateParams adds to params the {{names}} the template uses that are
+// neither parameters already nor its variables: a model changed by hand
+// can bring new ones. Order: params first, then new ones as they appear.
+func TemplateParams(t Environment, params []string) []string {
+	known := map[string]bool{}
+	for _, v := range t.Variables {
+		known[v.Name] = true
+	}
+	out := append([]string{}, params...)
+	for _, p := range params {
+		known[p] = true
+	}
+	mapStrings(t, func(s string) string {
+		for _, m := range varRef.FindAllStringSubmatch(s, -1) {
+			if !known[m[1]] {
+				known[m[1]] = true
+				out = append(out, m[1])
+			}
+		}
+		return s
+	})
+	return out
+}
+
+// TemplateText is the model as YAML, as an export writes an environment.
+func TemplateText(t Environment) (string, error) {
+	b, err := yaml.Marshal(t)
+	return string(b), err
+}
+
+// ParseTemplate reads a model written as YAML.
+func ParseTemplate(text string) (Environment, error) {
+	var e Environment
+	if err := yaml.Unmarshal([]byte(text), &e); err != nil {
+		return Environment{}, errs.Wrap(err, ErrInvalid, nil)
+	}
+	if strings.TrimSpace(e.Name) == "" {
+		return Environment{}, errs.New(ErrNameRequired, nil)
+	}
+	return e, nil
 }
 
 // TunnelOf is the row's tunnel: host name, port and tunnel name.
@@ -142,7 +220,7 @@ func (g Generator) TunnelOf(row map[string]string) (host string, port int, name 
 
 // Plan tells what generating would do, given the environments there are.
 func (g Generator) Plan(existing []Environment) GeneratorPlan {
-	plan := GeneratorPlan{Create: []string{}, Update: []string{}, Adopt: []string{}, Delete: []string{}}
+	plan := GeneratorPlan{Create: []string{}, Update: []string{}, Adopt: []string{}, Delete: []string{}, Hosts: []string{}}
 	byName := map[string]Environment{}
 	byID := map[string]bool{}
 	for _, e := range existing {

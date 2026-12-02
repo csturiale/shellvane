@@ -1,0 +1,34 @@
+# A model of the environment generator (Environments → Generate
+# environments → A ready-made model). Example values are made up.
+shellvaneModel: 1
+id: doks
+name: DigitalOcean Kubernetes behind a jump host
+description: doctl login, kubeconfig save, local kubectl through a SOCKS tunnel on the jump host.
+params: [stage, region, cluster, jumpHost, jumpAddress, port]
+example:
+  stage: prd
+  region: fra1
+  cluster: shop-prd
+  jumpHost: bastion-shop-prd
+  jumpAddress: 10.0.0.12
+  port: "10900"
+tunnel:
+  host: "{{jumpHost}}"
+  port: "{{port}}"
+  name: "{{jumpHost}} SOCKS {{port}}"
+host:
+  name: "{{jumpHost}}"
+  address: "{{jumpAddress}}"
+template:
+  name: DOKS {{cluster}} {{stage}}
+  description: Cluster {{cluster}} in {{region}} through {{jumpHost}}
+  login:
+    check: doctl account get
+    login: doctl auth init
+    prepare: doctl kubernetes cluster kubeconfig save {{cluster}}
+  tunnels:
+    - "{{jumpHost}} SOCKS {{port}}"
+  localKube:
+    context: do-{{region}}-{{cluster}}
+    tunnel: "{{jumpHost}} SOCKS {{port}}"
+    terminals: 1

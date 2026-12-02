@@ -267,7 +267,8 @@
       },
       "generatorNotFound": "The generator no longer exists.",
       "generatorDuplicate": "“{{name}}” is both a value of the rows and a variable of the environment: give the value another name.",
-      "generatorInvalid": "{field, select, name {Give the generator a name.} params {Give at least one value that changes.} param {“{name}” cannot be the name of a value: letters, digits, “_”, “-” and “.” only.} rows {Add at least one row.} value {Row {row}: give a value for “{name}”.} environmentName {Row {row} makes an environment called “{name}”, like another row: put a value that changes in the environment's name.} port {Row {row}: the tunnel's port is not a port number.} other {The generator is not valid.}}"
+      "modelInvalid": "The model cannot be used ({detail}): it must be a Shellvane model file (shellvaneModel: 1) with a name, parameters and an example row.",
+      "generatorInvalid": "{field, select, name {Give the generator a name.} params {Give at least one value that changes.} param {“{name}” cannot be the name of a value: letters, digits, “_”, “-” and “.” only.} rows {Add at least one row.} value {Row {row}: give a value for “{name}”.} environmentName {Row {row} makes an environment called “{name}”, like another row: put a value that changes in the environment's name.} port {Row {row}: the tunnel's port is not a port number.} host {Row {row}: the host needs a name and an address.} hostPort {Row {row}: the host's port is not a port number.} other {The generator is not valid.}}"
     },
     "sessionlog": {
       "createFailed": "Cannot create {{path}}.",
@@ -1628,7 +1629,33 @@
     "setUpPluginConfirm": "Set up",
     "pluginSetUp": "{{plugin}} is set up as “{{name}}” and linked to the environments that need it. Add your own user or password in Plugins if it asks for them.",
     "generator": {
-      "open": "Generate environments from one",
+      "open": "Generate environments",
+      "preset": {
+        "gke": { "name": "Google GKE", "hint": "Private cluster behind a jump host: gcloud login, get-credentials, kubectl through a SOCKS tunnel." },
+        "eks": { "name": "AWS EKS", "hint": "Cluster behind a jump host: aws sso login, update-kubeconfig, kubectl through a SOCKS tunnel." },
+        "aks": { "name": "Azure AKS", "hint": "Cluster behind a jump host: az login, aks get-credentials, kubectl through a SOCKS tunnel." },
+        "kube": { "name": "Kubernetes", "hint": "A context of your kubeconfig reached through a SOCKS tunnel on a jump host, without cloud login." },
+        "server": { "name": "SSH servers", "hint": "One terminal per server, the host saved when missing." }
+      },
+      "origin": "Start from",
+      "fromPreset": "A ready-made model",
+      "fromEnvironment": "An environment that works",
+      "presetHint": "Choose the setup closest to yours: its first row has example values to replace. Hosts and tunnels missing on this computer are made when generating; the model can be changed in the next step. Plugins from the store can bring more models.",
+      "choosePreset": "Choose a model.",
+      "fromFile": "A model file",
+      "fileHint": "Paste a model (YAML, as Copy as model writes it) or choose its file. Its example row is the first row to change.",
+      "chooseFile": "Choose a file…",
+      "fromPlugin": "From the plugin {name}",
+      "copyModel": "Copy as model",
+      "modelCopied": "“{name}” copied as a model: its first row goes as the example, so check that its values can be shared.",
+      "editModel": "Change the model (YAML)",
+      "editModelHint": "The model as an export writes it. Write {example} where a row's value goes: a new name becomes a column of the grid. Variables stay asked when the environment starts.",
+      "hostOn": "Save the host of each row when missing",
+      "hostHint": "The jump host (or server) each row goes through. One that already exists on this computer is used as it is: its keys and settings are not changed.",
+      "hostName": "Host name",
+      "hostAddress": "Address",
+      "hostUser": "User (optional)",
+      "hostPort": "Port (optional)",
       "title": "Generate environments",
       "editTitle": "Change the generator",
       "list": "Generators",
@@ -1638,9 +1665,9 @@
       "deleteTitle": "Delete the generator?",
       "deleteMessage": "“{{name}}” is deleted; the environments it made stay as they are.",
       "step": {
-        "source": "From an environment",
+        "source": "Start",
         "rows": "One row per environment",
-        "tunnel": "Tunnels",
+        "tunnel": "Tunnels and hosts",
         "preview": "Preview"
       },
       "sourceHint": "Start from an environment that works. The others will be made from it: write below the values that change from one environment to the next, as they appear in this one.",
@@ -1677,6 +1704,7 @@
         "create": "Created:",
         "update": "Updated:",
         "adopt": "Taken over (already there with that name):",
+        "hosts": "Hosts saved:",
         "delete": "No longer in the rows:"
       },
       "deleteRemoved": "Delete these environments and their tunnels (otherwise they stay, no longer generated)",
@@ -2038,6 +2066,7 @@
     "copyAddress": "Copy address"
   },
   "plugins": {
+    "environmentModels": "{n, plural, one {# environment model} other {# environment models}}",
     "title": "Plugins",
     "add": "Add a plugin",
     "catalog": "Available plugins",

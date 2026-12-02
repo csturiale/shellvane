@@ -2,9 +2,9 @@ import { Injectable } from '@angular/core';
 
 import { EnvironmentService } from '../../../../bindings/github.com/csturiale/shellvane/app';
 import type { CopiedSecret, LoginCheck } from '../../../../bindings/github.com/csturiale/shellvane/app';
-import type { Environment, Generator, GeneratorPlan } from '../../../../bindings/github.com/csturiale/shellvane/core/environments';
+import type { Environment, Generator, GeneratorPlan, GeneratorPreset } from '../../../../bindings/github.com/csturiale/shellvane/core/environments';
 
-export type { CopiedSecret, Environment, Generator, GeneratorPlan, LoginCheck };
+export type { CopiedSecret, Environment, Generator, GeneratorPlan, GeneratorPreset, LoginCheck };
 
 /** Environments. Tests replace this class with a fake. */
 @Injectable({ providedIn: 'root' })
@@ -45,6 +45,26 @@ export class EnvironmentApi {
   /** A generator from an environment: values (by parameter) become {{parameters}}. */
   generatorFrom(envId: string, params: string[], values: Record<string, string>): Promise<Generator> {
     return EnvironmentService.GeneratorFrom(envId, params, values);
+  }
+  /** The built-in models: the usual setups, with an example row. */
+  async generatorPresets(): Promise<GeneratorPreset[]> {
+    return (await EnvironmentService.GeneratorPresets()) ?? [];
+  }
+  /** A generator's model as YAML. */
+  generatorTemplateText(g: Generator): Promise<string> {
+    return EnvironmentService.GeneratorTemplateText(g);
+  }
+  /** g with the model written as YAML; its new {{names}} become parameters. */
+  generatorWithTemplate(g: Generator, text: string): Promise<Generator> {
+    return EnvironmentService.GeneratorWithTemplate(g, text);
+  }
+  /** g as a model file (YAML), to share or put in a plugin. */
+  generatorModelText(g: Generator): Promise<string> {
+    return EnvironmentService.GeneratorModelText(g);
+  }
+  /** A new generator from a model file. */
+  generatorFromModel(text: string): Promise<Generator> {
+    return EnvironmentService.GeneratorFromModel(text);
   }
   planGenerator(g: Generator): Promise<GeneratorPlan> {
     return EnvironmentService.PlanGenerator(g);

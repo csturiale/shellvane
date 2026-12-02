@@ -12,6 +12,7 @@ import { toTranslatableError } from '../core/backend/errors';
 import { writeClipboard } from '../core/clipboard';
 import { HelpLink } from '../guide/help-link';
 import { HostsStore } from '../hosts/hosts.store';
+import { TunnelsStore } from '../tunnels/tunnels.store';
 import { ConfirmDialog } from '../shared/confirm-dialog';
 import { Modal } from '../shared/modal';
 import { RememberSelect } from '../shared/remember-select';
@@ -45,6 +46,7 @@ export class EnvironmentsPanel {
     clearInterval(this.ticker);
   }
   private readonly hosts = inject(HostsStore);
+  private readonly tunnels = inject(TunnelsStore);
   protected readonly transloco = inject(TranslocoService);
   protected readonly sharing = inject(Sharing);
   private readonly pluginApi = inject(PluginApi);
@@ -118,11 +120,21 @@ export class EnvironmentsPanel {
     this.generators.set(await this.envApi.generators().catch(() => []));
   }
 
+  /** Copies a generator as a model file, to share or put in a plugin. */
+  protected async copyModel(g: Generator): Promise<void> {
+    try {
+      await writeClipboard(await this.envApi.generatorModelText(g));
+      this.message.set(this.transloco.translate('environments.generator.modelCopied', { name: g.name }));
+    } catch (err) {
+      this.fail(err);
+    }
+  }
+
   /** The wizard made or updated n environments. */
   protected async onGenerated(n: number): Promise<void> {
     this.generating.set(null);
-    await this.store.load();
-    await this.loadGenerators();
+    // It may have saved jump hosts and tunnels too.
+    await Promise.all([this.store.load(), this.loadGenerators(), this.hosts.load(), this.tunnels.load()]);
     this.message.set(this.transloco.translate('environments.generator.done', { n }));
   }
 

@@ -2,10 +2,13 @@ package app
 
 import (
 	"context"
+	"path/filepath"
 	"testing"
 
 	"github.com/csturiale/shellvane/core/environments"
 	"github.com/csturiale/shellvane/core/hosts"
+	"github.com/csturiale/shellvane/core/plugins"
+	"github.com/csturiale/shellvane/core/settings"
 	"github.com/csturiale/shellvane/core/store"
 	"github.com/csturiale/shellvane/core/tunnel"
 	"github.com/csturiale/shellvane/core/workspaces"
@@ -96,5 +99,117 @@ func TestGenerateEnvironments(t *testing.T) {
 	}
 	if saved, _ := envs.Generators(ctx); len(saved) != 1 || len(saved[0].Links) != 1 {
 		t.Fatalf("generators: %+v", saved)
+	}
+}
+
+// With no environment yet, a built-in model makes them all: the jump host
+// when missing (an existing one is left as it is), its SOCKS tunnel, and
+// environments whose local kubectl goes through it.
+func TestGenerateFromPreset(t *testing.T) {
+	ctx := context.Background()
+	db, err := store.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	hs, tunnels := hosts.New(db), tunnel.NewRepo(db)
+	envs := NewEnvironmentService(environments.New(db), hs, tunnels, workspaces.New(db))
+	user := "ops"
+	had, _ := hs.CreateHost(ctx, hosts.HostInput{Name: "bastion-pay-qat", Hostname: "10.0.0.99", Settings: settings.Settings{User: &user}})
+
+	var g environments.Generator
+	for _, p := range envs.GeneratorPresets() {
+		if p.ID == "gke" {
+			g = p.Generator
+		}
+	}
+	g.Name = "GKE clusters"
+	g.Rows = append(g.Rows, map[string]string{"stage": "qat", "project": "pay-qat", "region": "europe-west1", "cluster": "pay-qat-gke",
+		"jumpHost": "bastion-pay-qat", "jumpAddress": "10.0.0.13", "port": "10910"})
+
+	plan, err := envs.PlanGenerator(ctx, g)
+	if err != nil || len(plan.Create) != 2 || len(plan.Hosts) != 1 || plan.Hosts[0] != "bastion-shop-prd" {
+		t.Fatalf("plan %+v, %v", plan, err)
+	}
+	if g, err = envs.Generate(ctx, g, false); err != nil {
+		t.Fatal(err)
+	}
+	shop, _ := envs.repo.Get(ctx, g.Links["GKE shop-prd prd"].Environment)
+	socks, err := tunnels.Get(ctx, shop.LocalKube.TunnelID)
+	if err != nil || socks.Kind != tunnel.Dynamic || socks.BindPort != 10900 || len(shop.Missing) != 0 ||
+		shop.LocalKube.Context != "gke_shop-prd_europe-west1_shop-prd-gke" || len(shop.TunnelIDs) != 1 || shop.TunnelIDs[0] != socks.ID {
+		t.Fatalf("shop: %+v, tunnel %+v, %v", shop, socks, err)
+	}
+	jump, err := hs.Host(ctx, socks.HostID)
+	if err != nil || jump.Name != "bastion-shop-prd" || jump.Hostname != "10.0.0.12" {
+		t.Fatalf("jump host: %+v, %v", jump, err)
+	}
+	if h, _ := hs.Host(ctx, had.ID); h.Hostname != "10.0.0.99" || h.Settings.User == nil || *h.Settings.User != "ops" {
+		t.Fatalf("an existing host must stay as it is: %+v", h)
+	}
+	inv, _ := hs.List(ctx)
+	if len(inv.Hosts) != 2 {
+		t.Fatalf("%d hosts", len(inv.Hosts))
+	}
+
+	// The model changed by hand: a new {{name}} becomes a parameter.
+	text, err := envs.GeneratorTemplateText(g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g2, err := envs.GeneratorWithTemplate(g, text+"description: Team {{team}}\n")
+	if err != nil || g2.Template.Description != "Team {{team}}" || g2.Params[len(g2.Params)-1] != "team" {
+		t.Fatalf("model by hand: %+v, %v", g2.Params, err)
+	}
+	if _, err := envs.GeneratorWithTemplate(g, "name: [\n"); err == nil {
+		t.Fatal("broken YAML must be refused")
+	}
+}
+
+// The example plugin's models are offered next to the built-in ones, and
+// a model file starts a generator.
+func TestPluginEnvironmentModels(t *testing.T) {
+	ctx := context.Background()
+	db, err := store.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	root := t.TempDir()
+	if _, err := plugins.Install(filepath.Join("..", "examples", "plugins", "environment-models"), root); err != nil {
+		t.Fatal(err)
+	}
+	hs := hosts.New(db)
+	ps := NewPluginService(plugins.NewRegistry(), plugins.NewConfigs(db), hs, nil, root)
+	envs := NewEnvironmentService(environments.New(db), hs, tunnel.NewRepo(db), workspaces.New(db))
+	EnablePluginRequirements(envs, ps)
+
+	var doks *environments.GeneratorPreset
+	list := envs.GeneratorPresets()
+	for i, p := range list {
+		if p.ID == "environment-models/doks" {
+			doks = &list[i]
+		}
+	}
+	if doks == nil || doks.Source != "Environment models" || doks.Name == "" || len(list) != len(environments.Presets())+2 {
+		t.Fatalf("presets: %+v", list)
+	}
+	if err := doks.Generator.Check(); err != nil {
+		t.Fatal(err)
+	}
+	if n := doks.Generator.Render(doks.Generator.Rows[0]).LocalKube.Context; n != "do-fra1-shop-prd" {
+		t.Fatalf("context %q", n)
+	}
+
+	text, err := envs.GeneratorModelText(doks.Generator)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err := envs.GeneratorFromModel(text)
+	if err != nil || g.Name != doks.Generator.Name || g.Rows[0]["cluster"] != "shop-prd" {
+		t.Fatalf("from model: %+v, %v", g, err)
+	}
+	if _, err := envs.GeneratorFromModel("not: a model"); err == nil {
+		t.Fatal("a text that is not a model must be refused")
 	}
 }

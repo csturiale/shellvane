@@ -2,7 +2,7 @@
   <header>
     <h2>{{ t('environments.title') }} <app-help-link topic="environments" /></h2>
     <span class="actions-head">
-      <button type="button" class="icon" [attr.aria-label]="t('environments.generator.open')" [title]="t('environments.generator.open')" [disabled]="store.list().length === 0" (click)="generating.set('new')">
+      <button type="button" class="icon" [attr.aria-label]="t('environments.generator.open')" [title]="t('environments.generator.open')" (click)="generating.set('new')">
         <svg lucideWandSparkles [size]="16" aria-hidden="true"></svg>
       </button>
       <button type="button" class="icon" [attr.aria-label]="t('environments.import')" [title]="t('environments.import')" (click)="importing.set(true)">
@@ -265,6 +265,9 @@
             <span class="actions">
               <button type="button" class="icon" [attr.aria-label]="t('environments.generator.edit')" [title]="t('environments.generator.edit')" (click)="generating.set(g)">
                 <svg lucidePencil [size]="14" aria-hidden="true"></svg>
+              </button>
+              <button type="button" class="icon" [attr.aria-label]="t('environments.generator.copyModel')" [title]="t('environments.generator.copyModel')" (click)="copyModel(g)">
+                <svg lucideCopy [size]="14" aria-hidden="true"></svg>
               </button>
               <button type="button" class="icon" [attr.aria-label]="t('environments.generator.delete')" [title]="t('environments.generator.delete')" (click)="deletingGenerator.set(g)">
                 <svg lucideTrash2 [size]="14" aria-hidden="true"></svg>

@@ -267,7 +267,8 @@
       },
       "generatorNotFound": "Il generatore non esiste più.",
       "generatorDuplicate": "“{{name}}” è sia un valore delle righe sia una variabile dell'ambiente: dai al valore un altro nome.",
-      "generatorInvalid": "{field, select, name {Dai un nome al generatore.} params {Indica almeno un valore che cambia.} param {“{name}” non può essere il nome di un valore: solo lettere, cifre, “_”, “-” e “.”.} rows {Aggiungi almeno una riga.} value {Riga {row}: indica un valore per “{name}”.} environmentName {La riga {row} crea un ambiente chiamato “{name}”, come un'altra riga: metti nel nome dell'ambiente un valore che cambia.} port {Riga {row}: la porta del tunnel non è un numero di porta.} other {Il generatore non è valido.}}"
+      "modelInvalid": "Il modello non si può usare ({detail}): deve essere un file di modello di Shellvane (shellvaneModel: 1) con nome, parametri e una riga d'esempio.",
+      "generatorInvalid": "{field, select, name {Dai un nome al generatore.} params {Indica almeno un valore che cambia.} param {“{name}” non può essere il nome di un valore: solo lettere, cifre, “_”, “-” e “.”.} rows {Aggiungi almeno una riga.} value {Riga {row}: indica un valore per “{name}”.} environmentName {La riga {row} crea un ambiente chiamato “{name}”, come un'altra riga: metti nel nome dell'ambiente un valore che cambia.} port {Riga {row}: la porta del tunnel non è un numero di porta.} host {Riga {row}: l'host ha bisogno di un nome e di un indirizzo.} hostPort {Riga {row}: la porta dell'host non è un numero di porta.} other {Il generatore non è valido.}}"
     },
     "sessionlog": {
       "createFailed": "Impossibile creare {{path}}.",
@@ -1628,7 +1629,33 @@
     "setUpPluginConfirm": "Configura",
     "pluginSetUp": "{{plugin}} è configurato come “{{name}}” e collegato agli ambienti che lo richiedono. Aggiungi il tuo utente o la tua password in Plugin se li chiede.",
     "generator": {
-      "open": "Genera ambienti da uno esistente",
+      "open": "Genera ambienti",
+      "preset": {
+        "gke": { "name": "Google GKE", "hint": "Cluster privato dietro un jump host: login gcloud, get-credentials, kubectl tramite un tunnel SOCKS." },
+        "eks": { "name": "AWS EKS", "hint": "Cluster dietro un jump host: aws sso login, update-kubeconfig, kubectl tramite un tunnel SOCKS." },
+        "aks": { "name": "Azure AKS", "hint": "Cluster dietro un jump host: az login, aks get-credentials, kubectl tramite un tunnel SOCKS." },
+        "kube": { "name": "Kubernetes", "hint": "Un contesto del tuo kubeconfig raggiunto tramite un tunnel SOCKS su un jump host, senza login cloud." },
+        "server": { "name": "Server SSH", "hint": "Un terminale per server, con l'host salvato se manca." }
+      },
+      "origin": "Parti da",
+      "fromPreset": "Un modello pronto",
+      "fromEnvironment": "Un ambiente che funziona",
+      "presetHint": "Scegli la configurazione più vicina alla tua: la prima riga ha valori d'esempio da sostituire. Host e tunnel che mancano su questo computer vengono creati quando generi; il modello si può modificare al passo successivo. I plugin dello store possono portare altri modelli.",
+      "choosePreset": "Scegli un modello.",
+      "fromFile": "Un file di modello",
+      "fileHint": "Incolla un modello (YAML, come lo scrive Copia come modello) o scegline il file. La sua riga d'esempio è la prima riga da cambiare.",
+      "chooseFile": "Scegli un file…",
+      "fromPlugin": "Dal plugin {name}",
+      "copyModel": "Copia come modello",
+      "modelCopied": "“{name}” copiato come modello: la sua prima riga va come esempio, quindi controlla che i valori si possano condividere.",
+      "editModel": "Modifica il modello (YAML)",
+      "editModelHint": "Il modello come lo scrive un'esportazione. Scrivi {example} dove va il valore di una riga: un nome nuovo diventa una colonna della griglia. Le variabili restano chieste all'avvio dell'ambiente.",
+      "hostOn": "Salva l'host di ogni riga se manca",
+      "hostHint": "Il jump host (o server) attraverso cui passa ogni riga. Uno che esiste già su questo computer è usato così com'è: chiavi e impostazioni non cambiano.",
+      "hostName": "Nome dell'host",
+      "hostAddress": "Indirizzo",
+      "hostUser": "Utente (facoltativo)",
+      "hostPort": "Porta (facoltativa)",
       "title": "Genera ambienti",
       "editTitle": "Modifica il generatore",
       "list": "Generatori",
@@ -1638,9 +1665,9 @@
       "deleteTitle": "Eliminare il generatore?",
       "deleteMessage": "“{{name}}” viene eliminato; gli ambienti che ha creato restano come sono.",
       "step": {
-        "source": "Da un ambiente",
+        "source": "Partenza",
         "rows": "Una riga per ambiente",
-        "tunnel": "Tunnel",
+        "tunnel": "Tunnel e host",
         "preview": "Anteprima"
       },
       "sourceHint": "Parti da un ambiente che funziona. Gli altri verranno creati da questo: scrivi qui sotto i valori che cambiano da un ambiente all'altro, così come compaiono in questo.",
@@ -1677,6 +1704,7 @@
         "create": "Creati:",
         "update": "Aggiornati:",
         "adopt": "Adottati (già presenti con quel nome):",
+        "hosts": "Host salvati:",
         "delete": "Non più nelle righe:"
       },
       "deleteRemoved": "Elimina questi ambienti e i loro tunnel (altrimenti restano, non più generati)",
@@ -2038,6 +2066,7 @@
     "copyAddress": "Copia indirizzo"
   },
   "plugins": {
+    "environmentModels": "{n, plural, one {# modello d’ambiente} other {# modelli d’ambiente}}",
     "title": "Plugin",
     "add": "Aggiungi un plugin",
     "catalog": "Plugin disponibili",

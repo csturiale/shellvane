@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -114,10 +115,17 @@ func ReadManifest(dir string) (Manifest, error) {
 		return bad("name")
 	case m.Protocol != Protocol:
 		return bad("protocol")
-	case len(m.Command) == 0 || strings.TrimSpace(m.Command[0]) == "":
-		return bad("command")
-	case len(m.Capabilities) == 0:
+	case len(m.Capabilities) == 0 && len(m.EnvironmentModels) == 0:
 		return bad("capabilities")
+	case len(m.Capabilities) > 0 && (len(m.Command) == 0 || strings.TrimSpace(m.Command[0]) == ""):
+		return bad("command")
+	case len(m.EnvironmentModels) > maxModels:
+		return bad("environmentModels")
+	}
+	for _, f := range m.EnvironmentModels {
+		if !modelPath(f) {
+			return bad("environmentModels: " + f)
+		}
 	}
 	for _, c := range m.Capabilities {
 		if c != CapInventory && c != CapCredentials && c != CapPanel && c != CapActions {
@@ -131,6 +139,40 @@ func ReadManifest(dir string) (Manifest, error) {
 	}
 	m.BuiltIn = false
 	return m, nil
+}
+
+// maxModels bounds the environment models of a plugin.
+const maxModels = 50
+
+// modelPath tells whether f is a model file's path inside the plugin's
+// folder: relative, without "..", ending in .yaml or .yml.
+func modelPath(f string) bool {
+	if f == "" || filepath.IsAbs(f) || strings.HasPrefix(f, "/") || strings.Contains(f, "\\") {
+		return false
+	}
+	clean := path.Clean(f)
+	if clean == ".." || strings.HasPrefix(clean, "../") {
+		return false
+	}
+	ext := strings.ToLower(path.Ext(clean))
+	return ext == ".yaml" || ext == ".yml"
+}
+
+// EnvironmentModels reads the plugin's model files: their text by path
+// (a file that cannot be read is left out).
+func (p *External) EnvironmentModels() map[string]string {
+	out := map[string]string{}
+	for _, f := range p.manifest.EnvironmentModels {
+		full := filepath.Join(p.dir, filepath.FromSlash(path.Clean(f)))
+		info, err := os.Lstat(full)
+		if err != nil || !info.Mode().IsRegular() || info.Size() > 256<<10 {
+			continue
+		}
+		if data, err := os.ReadFile(full); err == nil {
+			out[f] = string(data)
+		}
+	}
+	return out
 }
 
 // LoadAll loads every plugin folder in root; broken ones are returned as

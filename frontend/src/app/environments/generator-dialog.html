@@ -9,40 +9,79 @@
     @switch (step()) {
       @case ('source') {
         <div class="form">
-          <p class="hint">{{ t('environments.generator.sourceHint') }}</p>
-          <label class="field">
-            <span>{{ t('environments.generator.from') }}</span>
-            <select name="source" [(ngModel)]="sourceId">
-              <option value="" disabled>{{ t('environments.generator.chooseEnvironment') }}</option>
-              @for (e of environments(); track e.id) {
-                <option [value]="e.id">{{ e.name }}</option>
+          <div class="origin" role="radiogroup" [attr.aria-label]="t('environments.generator.origin')">
+            <label class="check">
+              <input type="radio" name="origin" value="preset" [(ngModel)]="origin" />
+              {{ t('environments.generator.fromPreset') }}
+            </label>
+            <label class="check">
+              <input type="radio" name="origin" value="environment" [(ngModel)]="origin" [disabled]="environments().length === 0" />
+              {{ t('environments.generator.fromEnvironment') }}
+            </label>
+            <label class="check">
+              <input type="radio" name="origin" value="file" [(ngModel)]="origin" />
+              {{ t('environments.generator.fromFile') }}
+            </label>
+          </div>
+          @if (origin === 'preset') {
+            <p class="hint">{{ t('environments.generator.presetHint') }}</p>
+            <div class="presets">
+              @for (p of presets(); track p.id) {
+                <label class="preset" [class.chosen]="presetId === p.id">
+                  <input type="radio" name="preset" [value]="p.id" [(ngModel)]="presetId" />
+                  <span>
+                    <strong>{{ presetName(p) }}</strong>
+                    <small>{{ presetHint(p) }}</small>
+                    @if (p.source) {
+                      <small class="source">{{ t('environments.generator.fromPlugin', { name: p.source }) }}</small>
+                    }
+                  </span>
+                </label>
               }
-            </select>
-          </label>
-          <p class="hint">{{ t('environments.generator.valuesHint', { example: paramExample }) }}</p>
-          <table class="grid">
-            <thead>
-              <tr>
-                <th>{{ t('environments.generator.paramName') }}</th>
-                <th>{{ t('environments.generator.paramValue') }}</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (v of values; track $index; let i = $index) {
+            </div>
+          } @else if (origin === 'file') {
+            <p class="hint">{{ t('environments.generator.fileHint') }}</p>
+            <textarea name="modelText" class="mono" rows="12" spellcheck="false" [attr.aria-label]="t('environments.generator.fromFile')" [(ngModel)]="modelText"></textarea>
+            <label class="btn small file">
+              {{ t('environments.generator.chooseFile') }}
+              <input type="file" accept=".yaml,.yml,text/yaml" (change)="readModelFile($any($event.target))" />
+            </label>
+          } @else {
+            <p class="hint">{{ t('environments.generator.sourceHint') }}</p>
+            <label class="field">
+              <span>{{ t('environments.generator.from') }}</span>
+              <select name="source" [(ngModel)]="sourceId">
+                <option value="" disabled>{{ t('environments.generator.chooseEnvironment') }}</option>
+                @for (e of environments(); track e.id) {
+                  <option [value]="e.id">{{ e.name }}</option>
+                }
+              </select>
+            </label>
+            <p class="hint">{{ t('environments.generator.valuesHint', { example: paramExample }) }}</p>
+            <table class="grid">
+              <thead>
                 <tr>
-                  <td><input [name]="'pn' + i" spellcheck="false" [(ngModel)]="v.name" placeholder="stage" [attr.aria-label]="t('environments.generator.paramName')" /></td>
-                  <td><input [name]="'pv' + i" spellcheck="false" class="mono" [(ngModel)]="v.value" placeholder="prd" [attr.aria-label]="t('environments.generator.paramValue')" /></td>
-                  <td>
-                    <button type="button" class="icon" [attr.aria-label]="t('environments.generator.remove')" [title]="t('environments.generator.remove')" (click)="removeValue(i)">
-                      <svg lucideTrash2 [size]="14" aria-hidden="true"></svg>
-                    </button>
-                  </td>
+                  <th>{{ t('environments.generator.paramName') }}</th>
+                  <th>{{ t('environments.generator.paramValue') }}</th>
+                  <th></th>
                 </tr>
-              }
-            </tbody>
-          </table>
-          <button type="button" class="btn small" (click)="addValue()"><svg lucidePlus [size]="14" aria-hidden="true"></svg> {{ t('environments.generator.addValue') }}</button>
+              </thead>
+              <tbody>
+                @for (v of values; track $index; let i = $index) {
+                  <tr>
+                    <td><input [name]="'pn' + i" spellcheck="false" [(ngModel)]="v.name" placeholder="stage" [attr.aria-label]="t('environments.generator.paramName')" /></td>
+                    <td><input [name]="'pv' + i" spellcheck="false" class="mono" [(ngModel)]="v.value" placeholder="prd" [attr.aria-label]="t('environments.generator.paramValue')" /></td>
+                    <td>
+                      <button type="button" class="icon" [attr.aria-label]="t('environments.generator.remove')" [title]="t('environments.generator.remove')" (click)="removeValue(i)">
+                        <svg lucideTrash2 [size]="14" aria-hidden="true"></svg>
+                      </button>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+            <button type="button" class="btn small" (click)="addValue()"><svg lucidePlus [size]="14" aria-hidden="true"></svg> {{ t('environments.generator.addValue') }}</button>
+          }
         </div>
       }
 
@@ -94,6 +133,11 @@
             </table>
           </div>
           <button type="button" class="btn small" (click)="addRow()"><svg lucidePlus [size]="14" aria-hidden="true"></svg> {{ t('environments.generator.addRow') }}</button>
+          <details class="yaml" (toggle)="loadTemplate($any($event.target).open)">
+            <summary>{{ t('environments.generator.editModel') }}</summary>
+            <p class="hint">{{ t('environments.generator.editModelHint', { example: paramExample }) }}</p>
+            <textarea name="template" class="mono" rows="14" spellcheck="false" [attr.aria-label]="t('environments.generator.editModel')" [(ngModel)]="templateText" (ngModelChange)="templateDirty = true"></textarea>
+          </details>
         </div>
       }
 
@@ -118,13 +162,36 @@
               <input name="tn" spellcheck="false" class="mono" [(ngModel)]="tunnel.name" placeholder="{{ '{{' }}jump}} SOCKS {{ '{{' }}port}}" />
             </label>
           }
+          <label class="check">
+            <input type="checkbox" name="hostOn" [(ngModel)]="hostOn" />
+            {{ t('environments.generator.hostOn') }}
+          </label>
+          <p class="hint">{{ t('environments.generator.hostHint') }}</p>
+          @if (hostOn) {
+            <label class="field">
+              <span>{{ t('environments.generator.hostName') }}</span>
+              <input name="hn" spellcheck="false" class="mono" [(ngModel)]="host.name" placeholder="{{ '{{' }}jumpHost}}" />
+            </label>
+            <label class="field">
+              <span>{{ t('environments.generator.hostAddress') }}</span>
+              <input name="ha" spellcheck="false" class="mono" [(ngModel)]="host.address" placeholder="{{ '{{' }}jumpAddress}}" />
+            </label>
+            <label class="field">
+              <span>{{ t('environments.generator.hostUser') }}</span>
+              <input name="hu" spellcheck="false" class="mono" [(ngModel)]="host.user" />
+            </label>
+            <label class="field">
+              <span>{{ t('environments.generator.hostPort') }}</span>
+              <input name="hp" spellcheck="false" class="mono" [(ngModel)]="host.port" placeholder="22" />
+            </label>
+          }
         </div>
       }
 
       @case ('preview') {
         @if (plan(); as p) {
           <div class="form">
-            @for (kind of ['create', 'update', 'adopt', 'delete']; track kind) {
+            @for (kind of ['hosts', 'create', 'update', 'adopt', 'delete']; track kind) {
               @let names = $any(p)[kind] ?? [];
               @if (names.length) {
                 <p>
@@ -152,10 +219,10 @@
       <button type="button" class="btn" (click)="closed.emit()">{{ t('common.cancel') }}</button>
       @switch (step()) {
         @case ('source') {
-          <button type="button" class="btn primary" [disabled]="busy()" (click)="fromEnvironment()">{{ t('environments.generator.next') }}</button>
+          <button type="button" class="btn primary" [disabled]="busy()" (click)="start()">{{ t('environments.generator.next') }}</button>
         }
         @case ('rows') {
-          <button type="button" class="btn primary" [disabled]="busy()" (click)="go('tunnel')">{{ t('environments.generator.next') }}</button>
+          <button type="button" class="btn primary" [disabled]="busy()" (click)="toTunnel()">{{ t('environments.generator.next') }}</button>
         }
         @case ('tunnel') {
           <button type="button" class="btn" (click)="go('rows')">{{ t('environments.generator.back') }}</button>

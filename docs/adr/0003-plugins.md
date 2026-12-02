@@ -31,7 +31,9 @@ that speaks JSON-RPC 2.0, one message per line, on its stdin and stdout.
 - **Manifest**: `id`, `name`, `version`, `description`, `command` (argv,
   relative to the plugin folder), `capabilities`, `settings` (fields the
   user fills in; `secret` ones are kept in the vault, never in a file) and
-  `env` (environment variables it needs, `AWS_*` for a prefix). The plugin
+  `env` (environment variables it needs, `AWS_*` for a prefix), and
+  `environmentModels` (model files of the environment generator, YAML in
+  the plugin folder: data only, a plugin may bring nothing else). The plugin
   gets only the basic variables (PATH, HOME, locale, temporary and system
   folders, proxies) and those it names: the user's environment holds agent
   sockets and cloud credentials.

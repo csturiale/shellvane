@@ -93,3 +93,41 @@ Shellvane starts `command` in the plugin's folder for each call and writes one J
 While it works, a panel or an action can ask Shellvane to run a command on the host over the existing connection: it writes `{"jsonrpc":"2.0","id":"x","method":"host.exec","params":{"command":"df -h"}}` and reads `{"id":"x","result":{"output":"…","code":0}}`. Plugins never get SSH access themselves. A call that takes more than two minutes is stopped; an error answer (`{"error":{"code":1,"message":"…"}}`) is shown to the user.
 
 The repository has a complete example in `examples/plugins/disk-usage`, and `scripts/plugin-index.sh` packages plugins and writes a store index (`{"plugins":[{"id","name","version","description","url","sha256",…}]}`) to publish on any HTTPS server.
+
+## Environment models {#environment-models}
+
+A plugin can bring models for the [environment generator](shellvane:topic/environments#generator): they appear under **A ready-made model**, next to the built-in ones, with the plugin's name. A plugin may bring only models, without a command or capabilities:
+
+```json
+{
+  "id": "environment-models", "name": "Environment models", "version": "1.0.0",
+  "description": "DigitalOcean Kubernetes behind a jump host, and k3s servers.",
+  "protocol": 1,
+  "environmentModels": ["models/doks.yaml", "models/k3s.yaml"]
+}
+```
+
+Each file (`.yaml`, in the plugin's folder, at most 256 KB) is a model as **Copy as model** writes it in the Environments panel: the parameters, an example row, the SOCKS tunnel and the jump host made for each row, and the environment with `{{parameters}}` where a row's values go (its hosts, tunnels and plugin configurations by name, as an export writes them):
+
+```yaml
+shellvaneModel: 1
+id: doks
+name: DigitalOcean Kubernetes behind a jump host
+description: doctl login, kubeconfig save, local kubectl through a SOCKS tunnel.
+params: [stage, region, cluster, jumpHost, jumpAddress, port]
+example: { stage: prd, region: fra1, cluster: shop-prd, jumpHost: bastion-shop-prd, jumpAddress: 10.0.0.12, port: "10900" }
+tunnel: { host: "{{jumpHost}}", port: "{{port}}", name: "{{jumpHost}} SOCKS {{port}}" }
+host: { name: "{{jumpHost}}", address: "{{jumpAddress}}" }
+template:
+  name: DOKS {{cluster}} {{stage}}
+  login:
+    check: doctl account get
+    login: doctl auth init
+    prepare: doctl kubernetes cluster kubeconfig save {{cluster}}
+  tunnels: ["{{jumpHost}} SOCKS {{port}}"]
+  localKube: { context: "do-{{region}}-{{cluster}}", tunnel: "{{jumpHost}} SOCKS {{port}}", terminals: 1 }
+```
+
+The easiest way to write one: make the environments with the generator, then **Copy as model** on the generator. The example row is published with the plugin: put made-up values in it (`shop-prd`, `bastion-shop-prd`, `10.0.0.12`), never real projects, hosts or addresses. Variables of the environment (a sign-in email, marked personal) stay variables, asked to each person. A model that is not valid is left out. Installing a plugin runs nothing: environments, hosts and tunnels are made only when the user generates them, after the preview.
+
+The repository has this example in `examples/plugins/environment-models`; the store lists how many models a plugin brings.

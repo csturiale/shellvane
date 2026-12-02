@@ -276,6 +276,14 @@ export class PluginsView {
   }
 
   protected readonly capability = (c: string) => this.transloco.translate('plugins.capabilities.' + c);
+  /** What a plugin offers: its capabilities and how many environment models it brings. */
+  protected features(capabilities: string[] | null | undefined, models: number): string {
+    const out = (capabilities ?? []).map(this.capability);
+    if (models > 0) {
+      out.push(this.transloco.translate('plugins.environmentModels', { n: models }));
+    }
+    return out.join(' · ');
+  }
 
   protected secretSet(key: string): boolean {
     return this.saved()?.secretsSet?.includes(key) ?? false;

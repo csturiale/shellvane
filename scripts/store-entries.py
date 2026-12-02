@@ -97,6 +97,7 @@ def fetch(entry: dict) -> dict:
     entry["capabilities"] = m.get("capabilities", [])
     entry["requires"] = m.get("requires", [])
     entry["env"] = m.get("env", [])
+    entry["environmentModels"] = len(m.get("environmentModels", []))
     return entry
 
 
@@ -113,7 +114,7 @@ def main(argv: list[str]) -> int:
                 entry = fetch(entry)
             entries.append({k: entry.get(k, "") for k in REQUIRED + OPTIONAL} | {
                 "capabilities": entry.get("capabilities", []), "requires": entry.get("requires", []),
-                "env": entry.get("env", [])})
+                "env": entry.get("env", []), "environmentModels": entry.get("environmentModels", 0)})
         except Bad as err:
             print(f"{path}: {err}", file=sys.stderr)
             failed = True

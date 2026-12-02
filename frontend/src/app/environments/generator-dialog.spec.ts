@@ -18,7 +18,7 @@ describe('generator rows', () => {
 
 describe('GeneratorDialog', () => {
   const env = { id: 'e1', name: 'GKE shop prd' } as Environment;
-  const made: { generator?: Generator; deleteRemoved?: boolean; from?: unknown[] } = {};
+  const made: { generator?: Generator; deleteRemoved?: boolean; from?: unknown[]; model?: string } = {};
   const api = {
     generatorFrom: async (id: string, params: string[], values: Record<string, string>) => {
       made.from = [id, params, values];
@@ -32,7 +32,33 @@ describe('GeneratorDialog', () => {
         links: { 'GKE shop prd': { environment: 'e1' } },
       } as unknown as Generator;
     },
-    planGenerator: async (): Promise<GeneratorPlan> => ({ create: ['GKE pay qat'], update: ['GKE shop prd'], adopt: [], delete: [] }),
+    planGenerator: async (g: Generator): Promise<GeneratorPlan> =>
+      g.host ? { create: ['GKE shop-prd prd'], update: [], adopt: [], delete: [], hosts: ['bastion-shop-prd'] } : { create: ['GKE pay qat'], update: ['GKE shop prd'], adopt: [], delete: [], hosts: [] },
+    generatorFromModel: async (text: string) => {
+      made.model = text;
+      return {
+        id: '',
+        name: 'DigitalOcean Kubernetes',
+        params: ['cluster'],
+        rows: [{ cluster: 'shop-prd' }],
+        template: { name: 'DOKS {{cluster}}', description: '', login: {}, remote: {}, tunnelIds: [], localKube: {} },
+      } as unknown as Generator;
+    },
+    generatorPresets: async () => [
+      { id: 'environment-models/k3s', name: 'k3s on a server', description: 'One terminal per server.', source: 'Environment models', generator: { name: 'k3s', params: ['server'], rows: [{ server: 'a' }], template: { name: 'k3s {{server}}' } } as unknown as Generator },
+      {
+        id: 'gke',
+        generator: {
+          id: '',
+          name: 'GKE {{project}} {{stage}}',
+          params: ['stage', 'project', 'jumpHost', 'jumpAddress', 'port'],
+          rows: [{ stage: 'prd', project: 'shop-prd', jumpHost: 'bastion-shop-prd', jumpAddress: '10.0.0.12', port: '10900' }],
+          template: { name: 'GKE {{project}} {{stage}}', description: '', login: {}, remote: {}, tunnelIds: ['{{jumpHost}} SOCKS {{port}}'], localKube: {} },
+          tunnel: { host: '{{jumpHost}}', port: '{{port}}', name: '{{jumpHost}} SOCKS {{port}}' },
+          host: { name: '{{jumpHost}}', address: '{{jumpAddress}}' },
+        } as unknown as Generator,
+      },
+    ],
     generate: async (g: Generator, deleteRemoved: boolean) => {
       made.generator = g;
       made.deleteRemoved = deleteRemoved;
@@ -120,5 +146,55 @@ describe('GeneratorDialog', () => {
     expect(made.generator?.tunnel?.port).toBe('{{port}}');
     expect(made.deleteRemoved).toBe(false);
     expect(generated).toBe(2);
+  });
+
+  it('starts from a built-in model when there is no environment', async () => {
+    const fixture = TestBed.createComponent(GeneratorDialog);
+    fixture.componentRef.setInput('environments', []);
+    await settle(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+
+    // 1: the model is the only way to start, GKE is there.
+    expect((el.querySelector('input[name=origin][value=environment]') as HTMLInputElement).disabled).toBe(true);
+    expect(el.textContent).toContain('Google GKE');
+    click(el, 'Next');
+    await settle(fixture);
+
+    // 2: its example row, and the generator named after the model.
+    expect(el.textContent).toContain('GKE shop-prd prd');
+    expect((el.querySelector('input[name=gname]') as HTMLInputElement).value).toBe('Google GKE');
+    click(el, 'Next');
+    await settle(fixture);
+
+    // 3: the tunnel and the jump host are made by it.
+    expect((el.querySelector('input[name=hostOn]') as HTMLInputElement).checked).toBe(true);
+    click(el, 'Next');
+    await settle(fixture);
+
+    // 4: the preview says the jump host will be saved.
+    expect(el.textContent).toContain('Hosts saved: bastion-shop-prd');
+    click(el, 'Generate');
+    await settle(fixture);
+    expect(made.generator?.host?.address).toBe('{{jumpAddress}}');
+    expect(made.generator?.id).toBe('');
+  });
+
+  it('shows plugin models and starts from a model file', async () => {
+    const fixture = TestBed.createComponent(GeneratorDialog);
+    fixture.componentRef.setInput('environments', []);
+    await settle(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('k3s on a server');
+    expect(el.textContent).toContain('From the plugin Environment models');
+
+    (el.querySelector('input[name=origin][value=file]') as HTMLInputElement).click();
+    await settle(fixture);
+    type(el.querySelector('textarea[name=modelText]') as unknown as HTMLInputElement, 'shellvaneModel: 1');
+    await settle(fixture);
+    click(el, 'Next');
+    await settle(fixture);
+    expect(made.model).toBe('shellvaneModel: 1');
+    expect(el.textContent).toContain('DOKS shop-prd');
+    expect((el.querySelector('input[name=gname]') as HTMLInputElement).value).toBe('DigitalOcean Kubernetes');
   });
 });

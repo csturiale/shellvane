@@ -135,7 +135,7 @@
             <strong>{{ s.name }} <small>{{ s.version }}</small></strong>
             <span>{{ s.description }}</span>
             <small>
-              {{ (s.capabilities ?? []).map(capability).join(' · ') }}
+              {{ features(s.capabilities, s.environmentModels ?? 0) }}
               @if (s.env?.length) {
                 · <span class="env">{{ t('plugins.env', { names: s.env!.join(', ') }) }}</span>
               }
@@ -173,7 +173,7 @@
             <strong>{{ p.name }} <small>{{ p.version }}</small></strong>
             <span>{{ p.description }}</span>
             <small>
-              {{ (p.capabilities ?? []).map(capability).join(' · ') }}
+              {{ features(p.capabilities, (p.environmentModels ?? []).length) }}
               @if (p.env?.length) {
                 · <span class="env">{{ t('plugins.env', { names: p.env!.join(', ') }) }}</span>
               }

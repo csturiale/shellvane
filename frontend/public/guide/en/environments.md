@@ -102,14 +102,18 @@ Starting it logs in when needed, writes the context, opens the tunnel and opens 
 
 ## Generate environments {#generator}
 
-When several environments differ only by a few values (a cluster's project and stage, the jump host, the tunnel's port), make one that works and generate the others from it: the wand at the top of the panel, **Generate environments from one**.
+When several environments differ only by a few values (a cluster's project and stage, the jump host, the tunnel's port), generate them: the wand at the top of the panel, **Generate environments**. Start from a ready-made model, from a model file or from an environment that works.
 
-1. **From an environment**: choose it and write the values that change, as they appear in it, each with a name: `app` = `shop`, `stage` = `prd`, `project` = `shop-prd-001`, `jump` = `bastion-a`, `port` = `10900`. Each becomes a parameter, `{{stage}}`, wherever that value stands as a whole word (`shop` is not taken inside `shopping`; longer values first, so `shop-prd-001` before `shop`). Its variables, such as a personal `{{googleEmail}}`, stay variables.
-2. **One row per environment**: the parameters highlighted in the environment, to check, then a grid with one row per environment. The first is the environment you started from; **Duplicate the row** and change what differs. The name each row gives is shown next to it.
-3. **Tunnels**: a SOCKS tunnel per row, through the row's jump host on its port, like the environment you started from (detected from it). A tunnel of the same name is updated instead of made twice.
-4. **Preview**: which environments are created, updated, or taken over (one with that name already there, made by hand or imported: it is updated in place, so the personal values given to it stay). **Generate** does it.
+1. **A ready-made model**: Google GKE, AWS EKS, Azure AKS, Kubernetes (a context of your kubeconfig) behind a jump host, or SSH servers. Its first row has example values to replace (`shop-prd`, `bastion-shop-prd`, `10.0.0.12`). This is the way to start with no environment yet: the jump hosts and tunnels the rows name are made too. Plugins can bring more models ([environment models](shellvane:topic/plugins#environment-models)).
 
-The generator stays under **Generators**: change it and generate again to update all its environments (a command, a new row). A row taken out lists its environment in the preview; it is deleted with its tunnel only if you tick it, otherwise it stays, no longer generated. Deleting a generator leaves its environments.
+   **A model file**: paste a model, or choose its file, as **Copy as model** writes it.
+
+   **An environment that works**: choose it and write the values that change, as they appear in it, each with a name: `app` = `shop`, `stage` = `prd`, `project` = `shop-prd-001`, `jump` = `bastion-a`, `port` = `10900`. Each becomes a parameter, `{{stage}}`, wherever that value stands as a whole word (`shop` is not taken inside `shopping`; longer values first, so `shop-prd-001` before `shop`). Its variables, such as a personal `{{googleEmail}}`, stay variables.
+2. **One row per environment**: the parameters highlighted in the environment, to check, then a grid with one row per environment. The first is the environment you started from; **Duplicate the row** and change what differs. The name each row gives is shown next to it. **Change the model (YAML)** shows the model as an export writes it, to adapt its commands, context or steps; a new `{{name}}` written there becomes a column of the grid.
+3. **Tunnels and hosts**: a SOCKS tunnel per row, through the row's jump host on its port, like the environment you started from (detected from it). A tunnel of the same name is updated instead of made twice. **Save the host of each row when missing** saves the jump host (name, address, optional user and port); a host that already exists is used as it is, its keys and settings unchanged.
+4. **Preview**: which hosts are saved and which environments are created, updated, or taken over (one with that name already there, made by hand or imported: it is updated in place, so the personal values given to it stay). **Generate** does it.
+
+The generator stays under **Generators**: change it and generate again to update all its environments (a command, a new row). A row taken out lists its environment in the preview; it is deleted with its tunnel only if you tick it, otherwise it stays, no longer generated. Deleting a generator leaves its environments. **Copy as model** copies it as a model file (YAML: parameters, its first row as the example, tunnel and host, without the other rows), to share with colleagues or put in a plugin; check that the first row's values can be shared.
 
 ## Share {#share}
 

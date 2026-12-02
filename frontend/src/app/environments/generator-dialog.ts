@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
 import { LucideCopy, LucidePlus, LucideTrash2 } from '@lucide/angular';
 
-import { Environment, EnvironmentApi, Generator, GeneratorPlan } from '../core/backend/environment-api';
+import { Environment, EnvironmentApi, Generator, GeneratorPlan, GeneratorPreset } from '../core/backend/environment-api';
 import { TranslatableError, toTranslatableError } from '../core/backend/errors';
 import { Modal } from '../shared/modal';
 
@@ -23,7 +23,7 @@ export function fillParams(text: string, row: Record<string, string | undefined>
 }
 
 /**
- * Generates environments from one that works: the values that change from
+ * Generates environments from one that works, or from a built-in model: the values that change from
  * one to another become parameters, each row of the grid gives them for
  * one environment, a SOCKS tunnel is made for each, and a preview says what
  * will be created, updated, taken over or deleted.
@@ -51,7 +51,12 @@ export class GeneratorDialog {
   protected readonly busy = signal(false);
   protected readonly error = signal<TranslatableError | null>(null);
 
-  // Step 1: the environment and its values that change.
+  // Step 1: a built-in model, or an environment and its values that change.
+  protected readonly presets = signal<GeneratorPreset[]>([]);
+  protected origin: 'environment' | 'preset' | 'file' = 'environment';
+  /** A model file's text, pasted or read from a file. */
+  protected modelText = '';
+  protected presetId = 'gke';
   protected sourceId = '';
   protected values: { name: string; value: string }[] = [
     { name: '', value: '' },
@@ -64,6 +69,13 @@ export class GeneratorDialog {
   protected name = '';
   protected tunnelOn = false;
   protected tunnel = { host: '', port: '', name: '' };
+  protected hostOn = false;
+  protected host = { name: '', address: '', user: '', port: '' };
+
+  // The model as YAML, to change by hand (read when first opened).
+  protected templateText = '';
+  protected templateLoaded = false;
+  protected templateDirty = false;
 
   // Step 4.
   protected readonly plan = signal<GeneratorPlan | null>(null);
@@ -94,8 +106,18 @@ export class GeneratorDialog {
       const g = this.generator();
       if (g) {
         this.edit(g);
+      } else if (this.environments().length === 0) {
+        // Nothing to start from yet: a built-in model.
+        this.origin = 'preset';
+      } else if (this.environments().length === 1) {
+        // Only one to start from: no need to choose it.
+        this.sourceId = this.environments()[0].id;
       }
     });
+    this.api
+      .generatorPresets()
+      .then((list) => this.presets.set(list))
+      .catch(() => this.presets.set([]));
   }
 
   private edit(g: Generator): void {
@@ -104,6 +126,11 @@ export class GeneratorDialog {
     this.rows = (g.rows ?? []).map((r) => ({ ...(r as Record<string, string>) }));
     this.tunnelOn = !!g.tunnel;
     this.tunnel = { host: g.tunnel?.host ?? '', port: g.tunnel?.port ?? '', name: g.tunnel?.name ?? '' };
+    this.hostOn = !!g.host;
+    this.host = { name: g.host?.name ?? '', address: g.host?.address ?? '', user: g.host?.user ?? '', port: g.host?.port ?? '' };
+    this.templateText = '';
+    this.templateLoaded = false;
+    this.templateDirty = false;
     this.step.set('rows');
   }
 
@@ -115,8 +142,53 @@ export class GeneratorDialog {
     this.values = this.values.filter((_, j) => j !== i);
   }
 
-  /** Step 1 → 2: the model from the environment and its values. */
-  protected async fromEnvironment(): Promise<void> {
+  /** Step 1 → 2, from the model or the environment chosen. */
+  protected async start(): Promise<void> {
+    if (this.origin === 'preset') {
+      this.fromPreset();
+    } else if (this.origin === 'file') {
+      await this.run(async () => {
+        const g = await this.api.generatorFromModel(this.modelText);
+        this.edit({ ...g, id: '', links: {} });
+        this.name = g.name;
+      });
+    } else {
+      await this.fromEnvironment();
+    }
+  }
+
+  /** A built-in model, as a new generator: its example row to change. */
+  private fromPreset(): void {
+    const p = this.presets().find((x) => x.id === this.presetId);
+    if (!p) {
+      this.error.set({ key: 'environments.generator.choosePreset', params: {} } as TranslatableError);
+      return;
+    }
+    this.error.set(null);
+    this.edit({ ...structuredClone(p.generator), id: '', links: {} });
+    this.name = this.presetName(p);
+  }
+
+  /** A model's name: a plugin's as written, a built-in one translated. */
+  protected presetName(p: GeneratorPreset): string {
+    return p.name || this.transloco.translate('environments.generator.preset.' + p.id + '.name');
+  }
+
+  protected presetHint(p: GeneratorPreset): string {
+    return p.description || this.transloco.translate('environments.generator.preset.' + p.id + '.hint');
+  }
+
+  /** A model file chosen on disk: its text goes in the field. */
+  protected async readModelFile(input: HTMLInputElement): Promise<void> {
+    const file = input.files?.[0];
+    if (file) {
+      this.modelText = await file.text();
+    }
+    input.value = '';
+  }
+
+  /** The model from the environment and its values. */
+  private async fromEnvironment(): Promise<void> {
     const given = this.values.map((v) => ({ name: v.name.trim(), value: v.value.trim() })).filter((v) => v.name && v.value);
     if (!this.sourceId || given.length === 0) {
       this.error.set({ key: 'environments.generator.needValues', params: {} } as TranslatableError);
@@ -146,6 +218,37 @@ export class GeneratorDialog {
     return fillParams(this.draft()?.template.name ?? '', row);
   }
 
+  /** The model as YAML, read the first time it is shown. */
+  protected async loadTemplate(open: boolean): Promise<void> {
+    if (!open || this.templateLoaded) {
+      return;
+    }
+    await this.run(async () => {
+      this.templateText = await this.api.generatorTemplateText(this.current());
+      this.templateLoaded = true;
+    });
+  }
+
+  /** Step 2 → 3: a model changed by hand is read first (new {{names}} become columns). */
+  protected async toTunnel(): Promise<void> {
+    if (!this.templateDirty) {
+      this.go('tunnel');
+      return;
+    }
+    await this.run(async () => {
+      const g = await this.api.generatorWithTemplate(this.current(), this.templateText);
+      this.draft.set(g);
+      this.templateDirty = false;
+      const missing = (g.params ?? []).filter((p) => this.rows.some((r) => !(p in r)));
+      if (missing.length) {
+        // New parameters: fill them in the rows before going on.
+        this.rows = this.rows.map((r) => ({ ...Object.fromEntries(missing.map((p) => [p, ''])), ...r }));
+        return;
+      }
+      this.step.set('tunnel');
+    });
+  }
+
   /** The generator as the steps have it now. */
   private current(): Generator {
     const g = this.draft()!;
@@ -154,6 +257,9 @@ export class GeneratorDialog {
       name: this.name.trim(),
       rows: this.rows.map((r) => ({ ...r })),
       tunnel: this.tunnelOn ? { host: this.tunnel.host.trim(), port: this.tunnel.port.trim(), name: this.tunnel.name.trim() } : null,
+      host: this.hostOn
+        ? { name: this.host.name.trim(), address: this.host.address.trim(), user: this.host.user.trim(), port: this.host.port.trim() }
+        : null,
     };
   }
 
