@@ -122,7 +122,7 @@ describe('GeneratorDialog', () => {
     expect(el.textContent).toContain('GKE shop prd');
     click(el, 'Duplicate the row');
     await settle(fixture);
-    const inputs = [...el.querySelectorAll<HTMLInputElement>('tbody input')];
+    const inputs = [...el.querySelectorAll<HTMLInputElement>('.row-fields input')];
     type(inputs[2], 'pay'); // second row, app
     type(inputs[3], 'qat'); // second row, stage
     await settle(fixture);

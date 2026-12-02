@@ -32,7 +32,7 @@ export function fillParams(text: string, row: Record<string, string | undefined>
   selector: 'app-generator-dialog',
   imports: [TranslocoDirective, FormsModule, Modal, LucidePlus, LucideCopy, LucideTrash2],
   templateUrl: './generator-dialog.html',
-  styleUrl: './generator-dialog.scss',
+  styleUrls: ['../shared/form.scss', './generator-dialog.scss'],
 })
 export class GeneratorDialog {
   private readonly api = inject(EnvironmentApi);
@@ -62,6 +62,9 @@ export class GeneratorDialog {
     { name: '', value: '' },
     { name: '', value: '' },
   ];
+
+  /** How the generator started, for the hints: a model, an environment, or one saved. */
+  protected readonly startedFrom = signal<'model' | 'environment' | 'saved'>('saved');
 
   // The generator being made or changed.
   protected readonly draft = signal<Generator | null>(null);
@@ -150,6 +153,7 @@ export class GeneratorDialog {
       await this.run(async () => {
         const g = await this.api.generatorFromModel(this.modelText);
         this.edit({ ...g, id: '', links: {} });
+        this.startedFrom.set('model');
         this.name = g.name;
       });
     } else {
@@ -166,6 +170,7 @@ export class GeneratorDialog {
     }
     this.error.set(null);
     this.edit({ ...structuredClone(p.generator), id: '', links: {} });
+    this.startedFrom.set('model');
     this.name = this.presetName(p);
   }
 
@@ -197,6 +202,7 @@ export class GeneratorDialog {
     await this.run(async () => {
       const g = await this.api.generatorFrom(this.sourceId, given.map((v) => v.name), Object.fromEntries(given.map((v) => [v.name, v.value])));
       this.edit(g);
+      this.startedFrom.set('environment');
       this.name = this.transloco.translate('environments.generator.defaultName', { name: g.name });
     });
   }

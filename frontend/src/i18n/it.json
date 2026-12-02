@@ -1681,6 +1681,7 @@
       "defaultName": "{{name}} e gli altri",
       "name": "Nome del generatore",
       "templateHint": "I parametri nell'ambiente (evidenziati): controlla che ogni valore sia stato preso dove deve.",
+      "templateHintModel": "Il modello: i parametri evidenziati prendono i valori di ogni riga.",
       "field": {
         "name": "Nome",
         "description": "Descrizione",
@@ -1690,13 +1691,13 @@
         "context": "Contesto kubectl",
         "gcloud": "Profilo gcloud"
       },
-      "rowsHint": "Ogni riga crea un ambiente. La prima è l'ambiente da cui sei partito; duplicala e cambia solo ciò che è diverso.",
+      "rowsHint": { "environment": "Ogni riga crea un ambiente. La prima è quello da cui sei partito: duplicala e cambia solo ciò che è diverso.", "model": "Ogni riga crea un ambiente. La prima ha valori d'esempio: sostituiscili con i tuoi, poi duplica la riga per ogni altro ambiente.", "saved": "Ogni riga crea un ambiente: duplicane una e cambia ciò che è diverso, o togli quelle che non servono più." },
       "environment": "Ambiente",
       "addRow": "Aggiungi una riga",
       "duplicate": "Duplica la riga",
       "remove": "Rimuovi",
       "tunnelOn": "Crea un tunnel SOCKS per ogni riga",
-      "tunnelHint": "Attraverso il jump host della riga, sulla sua porta locale, come fa l'ambiente da cui sei partito. Un tunnel esistente con lo stesso nome viene aggiornato invece di essere creato due volte.",
+      "tunnelHint": "Attraverso il jump host della riga, sulla sua porta locale. Un tunnel che esiste già con lo stesso nome viene aggiornato invece di essere creato due volte.",
       "tunnelHost": "Jump host",
       "tunnelPort": "Porta locale",
       "tunnelName": "Nome del tunnel",

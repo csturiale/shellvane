@@ -1681,6 +1681,7 @@
       "defaultName": "{{name}} and the others",
       "name": "Name of the generator",
       "templateHint": "The parameters in the environment (highlighted): check that each value was taken where it should.",
+      "templateHintModel": "The model: the highlighted parameters take each row's values.",
       "field": {
         "name": "Name",
         "description": "Description",
@@ -1690,13 +1691,13 @@
         "context": "kubectl context",
         "gcloud": "gcloud profile"
       },
-      "rowsHint": "Each row makes one environment. The first is the environment you started from; duplicate it and change only what differs.",
+      "rowsHint": { "environment": "Each row makes an environment. The first is the one you started from: duplicate it and change only what differs.", "model": "Each row makes an environment. The first has example values: replace them with yours, then duplicate the row for each other environment.", "saved": "Each row makes an environment: duplicate one and change what differs, or remove the ones no longer needed." },
       "environment": "Environment",
       "addRow": "Add a row",
       "duplicate": "Duplicate the row",
       "remove": "Remove",
       "tunnelOn": "Make a SOCKS tunnel for each row",
-      "tunnelHint": "Through the row's jump host, on its local port, as the environment you started from does. An existing tunnel of the same name is updated instead of made twice.",
+      "tunnelHint": "Through the row's jump host, on its local port. A tunnel that already exists with the same name is updated instead of being made twice.",
       "tunnelHost": "Jump host",
       "tunnelPort": "Local port",
       "tunnelName": "Tunnel name",

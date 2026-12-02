@@ -92,47 +92,43 @@
             <input name="gname" [(ngModel)]="name" />
           </label>
           @if (parts().length) {
-            <p class="hint">{{ t('environments.generator.templateHint') }}</p>
-            <dl class="template">
-              @for (f of parts(); track f.label) {
-                <dt>{{ t('environments.generator.field.' + f.label) }}</dt>
-                <dd class="mono">@for (p of f.parts; track $index) {@if (p.param) {<mark>{{ p.text }}</mark>} @else {<span>{{ p.text }}</span>}}</dd>
-              }
-            </dl>
-          }
-          <p class="hint">{{ t('environments.generator.rowsHint') }}</p>
-          <div class="scroll">
-            <table class="grid">
-              <thead>
-                <tr>
-                  @for (p of params(); track p) {
-                    <th class="mono">{{ p }}</th>
-                  }
-                  <th>{{ t('environments.generator.environment') }}</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (row of rows; track $index; let i = $index) {
-                  <tr>
-                    @for (p of params(); track p) {
-                      <td><input [name]="'r' + i + p" spellcheck="false" class="mono" [(ngModel)]="row[p]" [attr.aria-label]="p" /></td>
-                    }
-                    <td class="muted">{{ rowName(row) }}</td>
-                    <td class="row-actions">
-                      <button type="button" class="icon" [attr.aria-label]="t('environments.generator.duplicate')" [title]="t('environments.generator.duplicate')" (click)="duplicateRow(i)">
-                        <svg lucideCopy [size]="14" aria-hidden="true"></svg>
-                      </button>
-                      <button type="button" class="icon" [attr.aria-label]="t('environments.generator.remove')" [title]="t('environments.generator.remove')" (click)="removeRow(i)">
-                        <svg lucideTrash2 [size]="14" aria-hidden="true"></svg>
-                      </button>
-                    </td>
-                  </tr>
+            <section class="model">
+              <p class="hint">{{ t(startedFrom() === 'environment' ? 'environments.generator.templateHint' : 'environments.generator.templateHintModel') }}</p>
+              <dl class="template">
+                @for (f of parts(); track f.label) {
+                  <dt>{{ t('environments.generator.field.' + f.label) }}</dt>
+                  <dd class="mono">@for (p of f.parts; track $index) {@if (p.param) {<mark>{{ p.text }}</mark>} @else {<span>{{ p.text }}</span>}}</dd>
                 }
-              </tbody>
-            </table>
-          </div>
-          <button type="button" class="btn small" (click)="addRow()"><svg lucidePlus [size]="14" aria-hidden="true"></svg> {{ t('environments.generator.addRow') }}</button>
+              </dl>
+            </section>
+          }
+          <p class="hint">{{ t('environments.generator.rowsHint.' + startedFrom()) }}</p>
+          <ol class="rows">
+            @for (row of rows; track $index; let i = $index) {
+              <li class="row-card">
+                <div class="row-head">
+                  <span class="row-name" [title]="t('environments.generator.environment')">{{ rowName(row) }}</span>
+                  <span class="row-actions">
+                    <button type="button" class="icon" [attr.aria-label]="t('environments.generator.duplicate')" [title]="t('environments.generator.duplicate')" (click)="duplicateRow(i)">
+                      <svg lucideCopy [size]="14" aria-hidden="true"></svg>
+                    </button>
+                    <button type="button" class="icon" [attr.aria-label]="t('environments.generator.remove')" [title]="t('environments.generator.remove')" [disabled]="rows.length === 1" (click)="removeRow(i)">
+                      <svg lucideTrash2 [size]="14" aria-hidden="true"></svg>
+                    </button>
+                  </span>
+                </div>
+                <div class="row-fields">
+                  @for (p of params(); track p) {
+                    <label class="field">
+                      <span class="mono">{{ p }}</span>
+                      <input [name]="'r' + i + p" spellcheck="false" class="mono" [(ngModel)]="row[p]" />
+                    </label>
+                  }
+                </div>
+              </li>
+            }
+          </ol>
+          <button type="button" class="btn small add-row" (click)="addRow()"><svg lucidePlus [size]="14" aria-hidden="true"></svg> {{ t('environments.generator.addRow') }}</button>
           <details class="yaml" (toggle)="loadTemplate($any($event.target).open)">
             <summary>{{ t('environments.generator.editModel') }}</summary>
             <p class="hint">{{ t('environments.generator.editModelHint', { example: paramExample }) }}</p>
@@ -143,48 +139,56 @@
 
       @case ('tunnel') {
         <div class="form">
-          <label class="check">
-            <input type="checkbox" name="tunnelOn" [(ngModel)]="tunnelOn" />
-            {{ t('environments.generator.tunnelOn') }}
-          </label>
-          <p class="hint">{{ t('environments.generator.tunnelHint') }}</p>
-          @if (tunnelOn) {
-            <label class="field">
-              <span>{{ t('environments.generator.tunnelHost') }}</span>
-              <input name="th" spellcheck="false" class="mono" [(ngModel)]="tunnel.host" placeholder="{{ '{{' }}jump}}" />
+          <section class="part">
+            <label class="check">
+              <input type="checkbox" name="tunnelOn" [(ngModel)]="tunnelOn" />
+              {{ t('environments.generator.tunnelOn') }}
             </label>
-            <label class="field">
-              <span>{{ t('environments.generator.tunnelPort') }}</span>
-              <input name="tp" spellcheck="false" class="mono" [(ngModel)]="tunnel.port" placeholder="{{ '{{' }}port}}" />
+            <p class="hint">{{ t('environments.generator.tunnelHint') }}</p>
+            @if (tunnelOn) {
+              <div class="part-fields">
+                <label class="field">
+                  <span>{{ t('environments.generator.tunnelHost') }}</span>
+                  <input name="th" spellcheck="false" class="mono" [(ngModel)]="tunnel.host" placeholder="{{ '{{' }}jump}}" />
+                </label>
+                <label class="field">
+                  <span>{{ t('environments.generator.tunnelPort') }}</span>
+                  <input name="tp" spellcheck="false" class="mono" [(ngModel)]="tunnel.port" placeholder="{{ '{{' }}port}}" />
+                </label>
+                <label class="field wide">
+                  <span>{{ t('environments.generator.tunnelName') }}</span>
+                  <input name="tn" spellcheck="false" class="mono" [(ngModel)]="tunnel.name" placeholder="{{ '{{' }}jump}} SOCKS {{ '{{' }}port}}" />
+                </label>
+              </div>
+            }
+          </section>
+          <section class="part">
+            <label class="check">
+              <input type="checkbox" name="hostOn" [(ngModel)]="hostOn" />
+              {{ t('environments.generator.hostOn') }}
             </label>
-            <label class="field">
-              <span>{{ t('environments.generator.tunnelName') }}</span>
-              <input name="tn" spellcheck="false" class="mono" [(ngModel)]="tunnel.name" placeholder="{{ '{{' }}jump}} SOCKS {{ '{{' }}port}}" />
-            </label>
-          }
-          <label class="check">
-            <input type="checkbox" name="hostOn" [(ngModel)]="hostOn" />
-            {{ t('environments.generator.hostOn') }}
-          </label>
-          <p class="hint">{{ t('environments.generator.hostHint') }}</p>
-          @if (hostOn) {
-            <label class="field">
-              <span>{{ t('environments.generator.hostName') }}</span>
-              <input name="hn" spellcheck="false" class="mono" [(ngModel)]="host.name" placeholder="{{ '{{' }}jumpHost}}" />
-            </label>
-            <label class="field">
-              <span>{{ t('environments.generator.hostAddress') }}</span>
-              <input name="ha" spellcheck="false" class="mono" [(ngModel)]="host.address" placeholder="{{ '{{' }}jumpAddress}}" />
-            </label>
-            <label class="field">
-              <span>{{ t('environments.generator.hostUser') }}</span>
-              <input name="hu" spellcheck="false" class="mono" [(ngModel)]="host.user" />
-            </label>
-            <label class="field">
-              <span>{{ t('environments.generator.hostPort') }}</span>
-              <input name="hp" spellcheck="false" class="mono" [(ngModel)]="host.port" placeholder="22" />
-            </label>
-          }
+            <p class="hint">{{ t('environments.generator.hostHint') }}</p>
+            @if (hostOn) {
+              <div class="part-fields">
+                <label class="field">
+                  <span>{{ t('environments.generator.hostName') }}</span>
+                  <input name="hn" spellcheck="false" class="mono" [(ngModel)]="host.name" placeholder="{{ '{{' }}jumpHost}}" />
+                </label>
+                <label class="field">
+                  <span>{{ t('environments.generator.hostAddress') }}</span>
+                  <input name="ha" spellcheck="false" class="mono" [(ngModel)]="host.address" placeholder="{{ '{{' }}jumpAddress}}" />
+                </label>
+                <label class="field">
+                  <span>{{ t('environments.generator.hostUser') }}</span>
+                  <input name="hu" spellcheck="false" class="mono" [(ngModel)]="host.user" />
+                </label>
+                <label class="field">
+                  <span>{{ t('environments.generator.hostPort') }}</span>
+                  <input name="hp" spellcheck="false" class="mono" [(ngModel)]="host.port" placeholder="22" />
+                </label>
+              </div>
+            }
+          </section>
         </div>
       }
 
