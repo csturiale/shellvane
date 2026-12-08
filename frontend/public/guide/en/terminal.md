@@ -69,6 +69,8 @@ Drag a pane by its header:
 
 The session is never interrupted.
 
+**Reordering tabs**: drag a tab along the tab bar; a line shows where it goes, Esc cancels. The tab's menu (right click) has **Move left** and **Move right**. The order is kept with the session.
+
 ## Appearance {#appearance}
 
 Settings › Terminal sets the color scheme, font size, cursor (block, bar, underline, blinking), scrollback length, copy on select, confirmation before multi-line pastes and before closing tabs with open sessions, Option/Alt as Meta, Backspace as ^H and screen reader support. Groups and hosts can override colors and font size, e.g. a red-tinted scheme for production. In the confirmation before a multi-line paste, **Paste, don't ask again** turns it off; turn it back on here.
@@ -86,6 +88,10 @@ Select text with the mouse, then **[[C]]** copies it and **[[V]]** pastes; plain
 ## Flow control {#flow}
 
 When a command floods the terminal, Shellvane pauses reading from the server until the screen catches up, so the app stays responsive and memory bounded.
+
+## Working in the background {#background}
+
+Terminals keep running with Shellvane in the background, minimized or on another desktop: a download or a long command goes on, and what it printed meanwhile shows when you come back. The pause above lasts only a few seconds when the window is not taking output, so it never stops the command on the server. While terminals are open the computer does not go to sleep when idle (macOS and Windows); closing the lid still puts it to sleep.
 
 ## Logs and recordings {#logs}
 

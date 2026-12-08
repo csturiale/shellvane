@@ -617,6 +617,41 @@ export class SessionsStore {
     this.activeKey.set(to.key);
   }
 
+  /**
+   * Moves a tab before the tab beforeKey, or to the end with null; the
+   * order is the one the session saves and restores.
+   */
+  moveTab(tabKey: number, beforeKey: number | null): void {
+    if (tabKey === beforeKey) {
+      return;
+    }
+    this.tabs.update((list) => {
+      const moving = list.find((t) => t.key === tabKey);
+      if (!moving) {
+        return list;
+      }
+      const rest = list.filter((t) => t.key !== tabKey);
+      const at = beforeKey === null ? rest.length : rest.findIndex((t) => t.key === beforeKey);
+      if (at < 0) {
+        return list;
+      }
+      const out = [...rest.slice(0, at), moving, ...rest.slice(at)];
+      return out.every((t, i) => t === list[i]) ? list : out;
+    });
+  }
+
+  /** Moves a tab one place left (-1) or right (1). */
+  shiftTab(tabKey: number, by: -1 | 1): void {
+    const list = this.tabs();
+    const i = list.findIndex((t) => t.key === tabKey);
+    const j = i + by;
+    if (i < 0 || j < 0 || j >= list.length) {
+      return;
+    }
+    // Right: before the one after the neighbour (or at the end).
+    this.moveTab(tabKey, by < 0 ? list[j].key : (list[j + 1]?.key ?? null));
+  }
+
   /** Moves a pane into another tab, to the right of its focused pane. */
   movePaneToTab(paneKey: number, tabKey: number): void {
     const target = this.tabs().find((t) => t.key === tabKey);
@@ -926,7 +961,7 @@ export class SessionsStore {
     const all = s.allTerminals && !source.browser;
     return {
       gcloud: source.gcloud ?? '',
-      browser: source.browser ?? (all ? this.browserPrefs.choice('', s.allPrivate) : null),
+      browser: source.browser ?? (all ? this.browserPrefs.choice('', s.envPrivate) : null),
       openLinks: !!source.openLinks || (all && s.allLinks),
     };
   }

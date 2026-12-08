@@ -758,12 +758,30 @@ func (s *SessionService) handleStream(c *application.StreamConn) {
 		return // failed; the state event carries the error
 	}
 
-	// Output: one pump per session reads the shell; blocking Send applies
-	// backpressure to the SSH channel when the frontend falls behind.
-	id := sess.out.attach(c.Send, hello.Replay, func() { s.pump(sess) })
+	// Output: one pump per session reads the shell into the hub, which
+	// never blocks on the window. A window that falls behind holds the
+	// pump for a moment (backpressure on the SSH channel); one the system
+	// paused, which takes no output for minutes, does not: the command on
+	// the server goes on, the output waits in the hub (bounded) and the
+	// same stream gets it when the window runs again. The stream is not
+	// closed for it.
+	send := func(frame []byte) error {
+		err := c.TrySend(frame)
+		if errors.Is(err, application.ErrStreamFull) {
+			return errSinkBusy
+		}
+		return err
+	}
+	id := sess.out.attach(send, hello.Replay, func() { s.pump(sess) })
 	if id < 0 {
 		return
 	}
+	flushStop := make(chan struct{})
+	defer close(flushStop)
+	go func() {
+		defer guard.Recover("terminal stream flush")
+		sess.out.flush(id, flushStop)
+	}()
 	done := sess.out.doneCh()
 
 	// Input.
@@ -827,9 +845,14 @@ func (s *SessionService) handleStream(c *application.StreamConn) {
 	s.endStream(sess, code, lost)
 }
 
-// reattachGrace is how long a session whose stream dropped waits for its
-// terminal to open the stream again.
-const reattachGrace = 30 * time.Second
+// reattachGrace is how long an SSH session whose stream dropped waits for
+// its terminal to open the stream again. As for a local shell: the stream
+// drops when the system pauses a window that is not in front (full screen
+// on another desktop, a detached window, the computer asleep), and its
+// terminal opens it again only when the window runs, which can take far
+// longer than a few seconds; a connection that really dropped is closed by
+// its keepalive meanwhile.
+const reattachGrace = localReattachGrace
 
 // localReattachGrace is the same for a local shell. Streams drop when the
 // computer sleeps or the system pauses the hidden window (its page stops
@@ -860,6 +883,7 @@ func (s *SessionService) pump(sess *session) {
 			s.observe(sess, frame)
 			sess.capture.write(frame)
 			sess.out.deliver(frame)
+			sess.out.waitRoom(sess.ctx)
 		}
 		if err != nil {
 			if !errors.Is(err, io.EOF) {

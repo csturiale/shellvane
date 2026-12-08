@@ -1,8 +1,10 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -73,5 +75,93 @@ func TestOutputHubAttachedSince(t *testing.T) {
 	h.attach(func([]byte) error { return nil }, false, nil)
 	if !h.attachedSince(id) {
 		t.Fatal("a new stream is attached")
+	}
+}
+
+// A window that takes no output for a while keeps its stream: the output
+// waits, in order, and goes out when the window takes it again.
+func TestOutputHubBusyStreamKeepsOutput(t *testing.T) {
+	var h outputHub
+	busy := true
+	var got []string
+	send := func(b []byte) error {
+		if busy {
+			return errSinkBusy
+		}
+		got = append(got, string(b))
+		return nil
+	}
+	id := h.attach(send, false, func() {})
+	h.deliver([]byte("a"))
+	h.deliver([]byte("b"))
+	if h.sink == nil || len(got) != 0 {
+		t.Fatalf("a busy stream stays attached and gets nothing yet (got %q)", got)
+	}
+	busy = false
+	h.deliver([]byte("c")) // waits behind a and b
+	h.mu.Lock()
+	h.flushLocked()
+	h.mu.Unlock()
+	h.deliver([]byte("d"))
+	if strings.Join(got, "") != "abcd" {
+		t.Fatalf("got %q, want the output in order", got)
+	}
+	if h.attachedSince(id) || h.sinkID != id {
+		t.Fatal("the same stream must still be attached")
+	}
+}
+
+// The reader waits for a window that falls behind, but not for long: a
+// window the system paused must not stop the command on the server.
+func TestOutputHubReaderWaitsBriefly(t *testing.T) {
+	old := backlogStall
+	backlogStall = 50 * time.Millisecond
+	defer func() { backlogStall = old }()
+	var h outputHub
+	h.attach(func([]byte) error { return errSinkBusy }, false, func() {})
+	h.deliver(make([]byte, backlogHigh))
+	start := time.Now()
+	h.waitRoom(context.Background())
+	if d := time.Since(start); d < 40*time.Millisecond || d > time.Second {
+		t.Fatalf("waited %v", d)
+	}
+	start = time.Now()
+	h.deliver(make([]byte, 1024))
+	h.waitRoom(context.Background()) // stalled: no more waiting
+	if time.Since(start) > 20*time.Millisecond {
+		t.Fatal("the reader must not wait again for a stalled window")
+	}
+	if h.sink == nil {
+		t.Fatal("the stream stays open")
+	}
+}
+
+// The reader stops waiting as soon as the window takes the output.
+func TestOutputHubReaderResumesWithRoom(t *testing.T) {
+	var h outputHub
+	busy := true
+	var mu sync.Mutex
+	h.attach(func([]byte) error {
+		mu.Lock()
+		defer mu.Unlock()
+		if busy {
+			return errSinkBusy
+		}
+		return nil
+	}, false, func() {})
+	h.deliver(make([]byte, backlogHigh))
+	stop := make(chan struct{})
+	defer close(stop)
+	go h.flush(h.sinkID, stop)
+	go func() {
+		time.Sleep(30 * time.Millisecond)
+		mu.Lock()
+		busy = false
+		mu.Unlock()
+	}()
+	start := time.Now()
+	h.waitRoom(context.Background())
+	if time.Since(start) > time.Second {
+		t.Fatal("the reader waited past the flush")
 	}
 }

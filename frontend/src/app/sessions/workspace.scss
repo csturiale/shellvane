@@ -128,6 +128,16 @@ button.icon:hover {
 .tabs.drop-new {
   background: var(--drop);
 }
+/* Reordering: a bar where the dragged tab will go. */
+.tab.insert-before {
+  box-shadow: inset 2px 0 0 0 var(--accent);
+}
+.tabs.insert-end {
+  box-shadow: inset -2px 0 0 0 var(--accent);
+}
+.tab.dragging {
+  opacity: 0.5;
+}
 .pane.focused {
   box-shadow: inset 0 0 0 1px var(--accent);
 }

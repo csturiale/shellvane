@@ -69,6 +69,8 @@ Trascina un pannello dalla sua intestazione:
 
 La sessione non viene mai interrotta.
 
+**Riordinare le tab**: trascina una tab lungo la barra delle tab; una linea mostra dove andrà, Esc annulla. Il menu della tab (clic destro) ha **Sposta a sinistra** e **Sposta a destra**. L'ordine resta con la sessione.
+
 ## Aspetto {#appearance}
 
 Impostazioni › Terminale imposta schema di colori, dimensione del carattere, cursore (blocco, barra, sottolineato, lampeggiante), righe di scrollback, copia alla selezione, conferma prima di incollare più righe e prima di chiudere tab con sessioni aperte, Option/Alt come Meta, Backspace come ^H e supporto screen reader. Gruppi e host possono sovrascrivere colori e dimensione, ad esempio uno schema rossastro per la produzione. Nella conferma prima di incollare più righe, **Incolla, non chiedere più** la disattiva; la riattivi da qui.
@@ -86,6 +88,10 @@ Seleziona il testo con il mouse, poi **[[C]]** lo copia e **[[V]]** incolla; Ctr
 ## Controllo di flusso {#flow}
 
 Quando un comando inonda il terminale, Shellvane sospende la lettura dal server finché lo schermo non recupera, così l'app resta reattiva e la memoria limitata.
+
+## Lavorare in secondo piano {#background}
+
+I terminali continuano a funzionare con Shellvane in secondo piano, ridotto a icona o su un'altra scrivania: un download o un comando lungo va avanti, e quello che ha stampato nel frattempo appare quando torni. La pausa descritta sopra dura solo pochi secondi se la finestra non riceve l'output, quindi non ferma mai il comando sul server. Finché ci sono terminali aperti il computer non va in stop per inattività (macOS e Windows); chiudendo il coperchio va comunque in stop.
 
 ## Log e registrazioni {#logs}
 

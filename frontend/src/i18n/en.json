@@ -95,6 +95,8 @@
     "envLogins": "Environment logins",
     "envBrowser": "Browser for sign-in pages",
     "envBrowserHint": "Where gcloud, az and aws sso open their sign-in page during an environment’s login. Automatic uses your default browser; when the environment asks for a private window and the default browser has none (Safari), the first of Chrome, Edge, Brave, Chromium and Firefox. An environment can choose another one.",
+    "envPrivate": "Always open sign-in pages in a private window",
+    "envPrivateHint": "For every environment's login, also those without the option ticked, and for the local terminals when the browser below is used in every one: a Google or Microsoft session already open in the browser cannot sign in with the wrong account. Safari has no private window that can be opened this way: another installed browser is used.",
     "envBrowserAuto": "Automatic",
     "envBrowserCustom": "Custom command",
     "envBrowserCommand": "Command",
@@ -103,7 +105,6 @@
     "envClipboardHint": "When an environment reads its login password from a credential plugin, the password is cleared from the clipboard after this time (10–600 seconds), unless you copied something else.",
     "browserAll": "Use this browser in every local terminal",
     "browserAllHint": "Not only in environment logins: tools started by hand in a local terminal (gcloud, az, aws sso…) open sign-in pages in the browser above. New terminals only.",
-    "browserAllPrivate": "In a private window",
     "browserAllLinks": "Open sign-in links printed in the terminal",
     "browserAllLinksHint": "For tools that print the link instead of opening the browser (--no-browser, device codes): Shellvane opens it in the browser above, at most 5 per terminal.",
     "seconds": "s",
@@ -268,7 +269,7 @@
       "generatorNotFound": "The generator no longer exists.",
       "generatorDuplicate": "“{{name}}” is both a value of the rows and a variable of the environment: give the value another name.",
       "modelInvalid": "The model cannot be used ({detail}): it must be a Shellvane model file (shellvaneModel: 1) with a name, parameters and an example row.",
-      "generatorInvalid": "{field, select, name {Give the generator a name.} params {Give at least one value that changes.} param {“{name}” cannot be the name of a value: letters, digits, “_”, “-” and “.” only.} rows {Add at least one row.} value {Row {row}: give a value for “{name}”.} environmentName {Row {row} makes an environment called “{name}”, like another row: put a value that changes in the environment's name.} port {Row {row}: the tunnel's port is not a port number.} host {Row {row}: the host needs a name and an address.} hostPort {Row {row}: the host's port is not a port number.} other {The generator is not valid.}}"
+      "generatorInvalid": "{field, select, name {Give the generator a name.} params {Give at least one value that changes.} param {“{name}” cannot be the name of a value: letters, digits, “_”, “-” and “.” only.} rows {Add at least one row.} value {Row {row}: give a value for “{name}”.} environmentName {Row {row} makes an environment called “{name}”, like another row: put a value that changes in the environment's name.} port {Row {row}: the tunnel's port is not a port number.} host {Row {row}: the host needs a name.} hostAddress {Row {row}: “{name}” is not on this computer: give its address to save it, or choose a host that exists.} hostPort {Row {row}: the host's port is not a port number.} other {The generator is not valid.}}"
     },
     "sessionlog": {
       "createFailed": "Cannot create {{path}}.",
@@ -682,6 +683,8 @@
     "sharedLogins": "Shared logins"
   },
   "sessions": {
+    "moveTabLeft": "Move left",
+    "moveTabRight": "Move right",
     "connecting": "Connecting to {{title}}…",
     "retry": "Retry",
     "reconnect": "Reconnect",
@@ -1642,6 +1645,16 @@
       "fromEnvironment": "An environment that works",
       "presetHint": "Choose the setup closest to yours: its first row has example values to replace. Hosts and tunnels missing on this computer are made when generating; the model can be changed in the next step. Plugins from the store can bring more models.",
       "choosePreset": "Choose a model.",
+      "searchHost": "Search the saved hosts, or type a new one",
+      "noSavedHost": "No saved host matches: a new host with this name",
+      "rowHosts": "Jump hosts of the rows:",
+      "savedShort": "saved",
+      "newShort": "new, saved when generating",
+      "hostForAll": "Jump host for every row",
+      "hostFromRows": "{param} is each row's jump host: choose a saved one in step 2 (it is used as it is), or give a new one's name and address there.",
+      "existingHost": "Host on this computer",
+      "newHost": "New host: saved when generating",
+      "notNeeded": "Not needed",
       "fromFile": "A model file",
       "fileHint": "Paste a model (YAML, as Copy as model writes it) or choose its file. Its example row is the first row to change.",
       "chooseFile": "Choose a file…",
@@ -2067,6 +2080,10 @@
     "copyAddress": "Copy address"
   },
   "plugins": {
+    "testSignIn": "Try the sign-in",
+    "testingSignIn": "Signing in…",
+    "testSignInHint": "Saves, then signs in with these settings alone, as a connection would (the sign-in window for SAML or OIDC), and checks the session: no environment or host needed.",
+    "signInTested": "Signed in ({method}): the session works and is kept for the next connections.",
     "environmentModels": "{n, plural, one {# environment model} other {# environment models}}",
     "title": "Plugins",
     "add": "Add a plugin",

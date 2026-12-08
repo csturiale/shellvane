@@ -524,6 +524,11 @@ export interface PluginInfo {
      */
     "missing": string[] | null;
     "installed": boolean;
+
+    /**
+     * SignInTest: the plugin can try its sign-in alone (TestSignIn).
+     */
+    "signInTest"?: boolean;
 }
 
 /**

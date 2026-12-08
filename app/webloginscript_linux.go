@@ -62,4 +62,8 @@ func addDocumentStartScript(win *application.WebviewWindow, source string) bool 
 
 // readPage is not available on Linux yet: the probe in the start script
 // reports what the page shows.
-func readPage(*application.WebviewWindow) (string, string, bool) { return "", "", false }
+func readPage(*application.WebviewWindow) (pageInfo, bool) { return pageInfo{}, false }
+
+// forgetCookies is not available with WebKitGTK here: the web view keeps
+// its cookies.
+func forgetCookies([]string) (int, bool) { return 0, false }

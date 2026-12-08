@@ -103,6 +103,18 @@
             </section>
           }
           <p class="hint">{{ t('environments.generator.rowsHint.' + startedFrom()) }}</p>
+          @if (hostParam() && hostNames().length) {
+            <div class="field all-hosts">
+              <span>{{ t('environments.generator.hostForAll') }}</span>
+              <app-host-picker
+                [hosts]="savedHosts()"
+                [label]="t('environments.generator.hostForAll')"
+                [placeholder]="t('environments.generator.searchHost')"
+                [value]="allRowsHost"
+                (valueChange)="setHostForAll($event)"
+              />
+            </div>
+          }
           <ol class="rows">
             @for (row of rows; track $index; let i = $index) {
               <li class="row-card">
@@ -119,10 +131,31 @@
                 </div>
                 <div class="row-fields">
                   @for (p of params(); track p) {
-                    <label class="field">
-                      <span class="mono">{{ p }}</span>
-                      <input [name]="'r' + i + p" spellcheck="false" class="mono" [(ngModel)]="row[p]" />
-                    </label>
+                    @if (p === hostParam()) {
+                      <div class="field host-field">
+                        <span class="mono">{{ p }}</span>
+                        <app-host-picker
+                          [hosts]="savedHosts()"
+                          [label]="p"
+                          [placeholder]="t('environments.generator.searchHost')"
+                          [value]="row[p] ?? ''"
+                          (valueChange)="row[p] = $event"
+                        />
+                        @if (row[p]) {
+                          <small class="host-state" [class.exists]="hostExists(row)">{{ t(hostExists(row) ? 'environments.generator.existingHost' : 'environments.generator.newHost') }}</small>
+                        }
+                      </div>
+                    } @else if (hostOnly(p) && hostExists(row)) {
+                      <label class="field">
+                        <span class="mono">{{ p }}</span>
+                        <input [name]="'r' + i + p" class="mono" disabled [placeholder]="t('environments.generator.notNeeded')" />
+                      </label>
+                    } @else {
+                      <label class="field">
+                        <span class="mono">{{ p }}</span>
+                        <input [name]="'r' + i + p" spellcheck="false" class="mono" [(ngModel)]="row[p]" />
+                      </label>
+                    }
                   }
                 </div>
               </li>
@@ -159,6 +192,13 @@
                   <span>{{ t('environments.generator.tunnelName') }}</span>
                   <input name="tn" spellcheck="false" class="mono" [(ngModel)]="tunnel.name" placeholder="{{ '{{' }}jump}} SOCKS {{ '{{' }}port}}" />
                 </label>
+                @if (rowHosts().length) {
+                  <p class="hint wide">{{ t('environments.generator.rowHosts') }}
+                    @for (h of rowHosts(); track h.name; let last = $last) {
+                      <span class="mono">{{ h.name }}</span> <small class="host-state" [class.exists]="h.saved">({{ t(h.saved ? 'environments.generator.savedShort' : 'environments.generator.newShort') }})</small>{{ last ? '' : ', ' }}
+                    }
+                  </p>
+                }
               </div>
             }
           </section>
@@ -168,6 +208,9 @@
               {{ t('environments.generator.hostOn') }}
             </label>
             <p class="hint">{{ t('environments.generator.hostHint') }}</p>
+            @if (hostParam(); as hp) {
+              <p class="hint">{{ t('environments.generator.hostFromRows', { param: paramRef(hp) }) }}</p>
+            }
             @if (hostOn) {
               <div class="part-fields">
                 <label class="field">
@@ -186,6 +229,13 @@
                   <span>{{ t('environments.generator.hostPort') }}</span>
                   <input name="hp" spellcheck="false" class="mono" [(ngModel)]="host.port" placeholder="22" />
                 </label>
+                @if (!tunnelOn && rowHosts().length) {
+                  <p class="hint wide">{{ t('environments.generator.rowHosts') }}
+                    @for (h of rowHosts(); track h.name; let last = $last) {
+                      <span class="mono">{{ h.name }}</span> <small class="host-state" [class.exists]="h.saved">({{ t(h.saved ? 'environments.generator.savedShort' : 'environments.generator.newShort') }})</small>{{ last ? '' : ', ' }}
+                    }
+                  </p>
+                }
               </div>
             }
           </section>

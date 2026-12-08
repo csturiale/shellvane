@@ -59,7 +59,8 @@ type GeneratorTunnel struct {
 }
 
 // GeneratorHost is the host of each row: Name, its address, and the user
-// and port when not the defaults (all with {{params}}).
+// and port when not the defaults (all with {{params}}). A row whose host
+// already exists on this computer uses it: its address may be empty.
 type GeneratorHost struct {
 	Name    string `json:"name"`
 	Address string `json:"address"`
@@ -121,9 +122,10 @@ func (g Generator) Check() error {
 		return bad("rows", nil)
 	}
 	names := map[string]bool{}
+	optional := g.hostOnlyParams()
 	for i, row := range g.Rows {
 		for _, p := range g.Params {
-			if strings.TrimSpace(row[p]) == "" {
+			if strings.TrimSpace(row[p]) == "" && !optional[p] {
 				return bad("value", errs.Params{"row": i + 1, "name": p})
 			}
 		}
@@ -140,7 +142,9 @@ func (g Generator) Check() error {
 		}
 		if g.Host != nil {
 			h := g.HostOf(row)
-			if h.Name == "" || h.Address == "" {
+			// The address is needed only for a host to save: one this
+			// computer has already is used as it is (checked by the app).
+			if h.Name == "" {
 				return bad("host", errs.Params{"row": i + 1})
 			}
 			if h.Port != "" {
@@ -156,6 +160,37 @@ func (g Generator) Check() error {
 // Render is the environment of one row, in export form.
 func (g Generator) Render(row map[string]string) Environment {
 	return mapStrings(g.Template, func(s string) string { return fill(s, row) })
+}
+
+// hostOnlyParams are the parameters used only for the host to save (its
+// address, user, port): empty in a row whose host already exists.
+func (g Generator) hostOnlyParams() map[string]bool {
+	out := map[string]bool{}
+	if g.Host == nil {
+		return out
+	}
+	used := map[string]bool{}
+	mark := func(s string) string {
+		for _, m := range varRef.FindAllStringSubmatch(s, -1) {
+			used[m[1]] = true
+		}
+		return s
+	}
+	mapStrings(g.Template, mark)
+	if g.Tunnel != nil {
+		mark(g.Tunnel.Host)
+		mark(g.Tunnel.Port)
+		mark(g.Tunnel.Name)
+	}
+	mark(g.Host.Name)
+	for _, s := range []string{g.Host.Address, g.Host.User, g.Host.Port} {
+		for _, m := range varRef.FindAllStringSubmatch(s, -1) {
+			if !used[m[1]] {
+				out[m[1]] = true
+			}
+		}
+	}
+	return out
 }
 
 // HostOf is the row's host, its fields filled and trimmed.

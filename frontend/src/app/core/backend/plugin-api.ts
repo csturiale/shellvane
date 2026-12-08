@@ -29,6 +29,10 @@ export class PluginApi {
   setUpRequirement(req: Requirement): Promise<PluginConfig> {
     return PluginService.SetUpRequirement(req);
   }
+  /** Tries a configuration's sign-in alone (no connection); answers the method used. */
+  testSignIn(id: string): Promise<string> {
+    return PluginService.TestSignIn(id);
+  }
   sync(id: string): Promise<SyncResult> {
     return PluginService.Sync(id);
   }

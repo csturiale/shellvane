@@ -75,6 +75,18 @@
     grid-column: 1 / -1;
   }
 
+  .hint.wide {
+    margin: 0;
+
+    .host-state {
+      margin-left: 3px;
+    }
+  }
+
+  select {
+    max-width: 320px;
+  }
+
   input {
     width: 100%;
     min-width: 0;
@@ -223,4 +235,34 @@ textarea[name='modelText'] {
   input {
     display: none;
   }
+}
+
+.host-state {
+  color: var(--text-muted);
+  font-size: 11px;
+
+  &.exists {
+    color: var(--accent);
+  }
+}
+
+.host-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+
+  > span {
+    color: var(--text-muted);
+    font-size: 12px;
+  }
+
+  select,
+  input {
+    width: 100%;
+    min-width: 0;
+  }
+}
+
+.all-hosts select {
+  max-width: 320px;
 }

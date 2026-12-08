@@ -1,0 +1,32 @@
+<ng-container *transloco="let t">
+  <div class="picker">
+    <input
+      type="search"
+      class="mono"
+      spellcheck="false"
+      autocomplete="off"
+      role="combobox"
+      [attr.aria-label]="label()"
+      [attr.aria-expanded]="open()"
+      [placeholder]="placeholder()"
+      [value]="value()"
+      (input)="onInput($event)"
+      (focus)="onFocus()"
+      (blur)="onBlur()"
+      (keydown)="onKeydown($event)"
+    />
+    @if (open() && matches().length) {
+      <ul class="list" role="listbox">
+        @for (h of matches(); track h.name; let i = $index) {
+          <li role="option" [class.active]="i === active()" [attr.aria-selected]="i === active()" (pointerdown)="$event.preventDefault(); choose(h)">
+            <span class="name">{{ h.name }}</span>
+            <span class="address">{{ h.hostname }}</span>
+          </li>
+        }
+      </ul>
+    }
+    @if (open() && !matches().length && value()) {
+      <div class="list empty">{{ t('environments.generator.noSavedHost') }}</div>
+    }
+  </div>
+</ng-container>

@@ -138,6 +138,9 @@ button.icon {
 .terminal {
   position: absolute;
   inset: 32px 0 0 12px;
+  /* A grid larger than the pane for a moment (until it fits again) must not
+     bring a scroll bar over its last row. */
+  overflow: hidden;
 }
 .overlay {
   position: absolute;

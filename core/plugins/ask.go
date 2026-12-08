@@ -77,6 +77,22 @@ func (f LoginFill) Empty() bool {
 
 type loginFillKey struct{}
 
+type freshHostsKey struct{}
+
+// WithFreshHosts asks the sign-in window opened with ctx to forget the
+// cookies of these hosts first: a web session kept from an earlier sign-in
+// would take the page straight to the site instead of signing in again
+// (the identity provider's cookies stay, so its sign-in stays quick).
+func WithFreshHosts(ctx context.Context, hosts ...string) context.Context {
+	return context.WithValue(ctx, freshHostsKey{}, hosts)
+}
+
+// FreshHostsOf is what WithFreshHosts set (none when nothing).
+func FreshHostsOf(ctx context.Context) []string {
+	h, _ := ctx.Value(freshHostsKey{}).([]string)
+	return h
+}
+
 // WithLoginFill asks the sign-in window opened with ctx to fill in f.
 func WithLoginFill(ctx context.Context, f LoginFill) context.Context {
 	return context.WithValue(ctx, loginFillKey{}, f)

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/csturiale/shellvane/core/environments"
+	"github.com/csturiale/shellvane/core/errs"
 	"github.com/csturiale/shellvane/core/hosts"
 	"github.com/csturiale/shellvane/core/plugins"
 	"github.com/csturiale/shellvane/core/tunnel"
@@ -117,6 +118,9 @@ func (s *EnvironmentService) PlanGenerator(ctx context.Context, g environments.G
 	if err != nil {
 		return environments.GeneratorPlan{}, err
 	}
+	if err := s.checkHosts(ctx, g); err != nil {
+		return environments.GeneratorPlan{}, err
+	}
 	plan := g.Plan(list)
 	if g.Host != nil {
 		seen := map[string]bool{}
@@ -131,12 +135,30 @@ func (s *EnvironmentService) PlanGenerator(ctx context.Context, g environments.G
 	return plan, nil
 }
 
+// checkHosts: a row whose host this computer does not have must give its
+// address, to save it; one it has is used as it is.
+func (s *EnvironmentService) checkHosts(ctx context.Context, g environments.Generator) error {
+	if g.Host == nil {
+		return nil
+	}
+	for i, row := range g.Rows {
+		h := g.HostOf(row)
+		if h.Address == "" && s.idOf(ctx, "host", h.Name) == "" {
+			return errs.New(environments.ErrGeneratorInvalid, errs.Params{"field": "hostAddress", "row": i + 1, "name": h.Name})
+		}
+	}
+	return nil
+}
+
 // Generate saves the generator and makes or updates an environment (and
 // its tunnel) per row. An environment of the same name not made by it is
 // taken over in place. Those of rows taken out are deleted with their
 // tunnel when deleteRemoved is set, else only no longer followed.
 func (s *EnvironmentService) Generate(ctx context.Context, g environments.Generator, deleteRemoved bool) (environments.Generator, error) {
 	if err := g.Check(); err != nil {
+		return environments.Generator{}, err
+	}
+	if err := s.checkHosts(ctx, g); err != nil {
 		return environments.Generator{}, err
 	}
 	existing, err := s.repo.List(ctx)

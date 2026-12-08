@@ -3,6 +3,7 @@ package sshengine
 import (
 	"context"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -105,6 +106,9 @@ func (p *Pool) watch(key string, e *poolEntry) {
 
 // KeepAlive sends OpenSSH keepalive requests every interval until the
 // connection closes, and closes it after maxMissed unanswered requests.
+// A reply that comes late still counts, and time this process did not run
+// (the computer asleep, the app throttled by the system) is not held
+// against the server: only a server silent while the process ran is.
 func KeepAlive(client *ssh.Client, interval time.Duration, maxMissed int) {
 	if interval <= 0 {
 		return
@@ -113,12 +117,22 @@ func KeepAlive(client *ssh.Client, interval time.Duration, maxMissed int) {
 		defer guard.Recover("ssh keepalive")
 		t := time.NewTicker(interval)
 		defer t.Stop()
-		missed := 0
-		for range t.C {
+		var lastReply atomic.Int64
+		lastReply.Store(time.Now().UnixNano())
+		prev := time.Now()
+		for now := range t.C {
+			if gap := now.Sub(prev); gap > 2*interval {
+				// The process did not run meanwhile: start counting again.
+				lastReply.Store(now.UnixNano())
+			}
+			prev = now
 			done := make(chan error, 1)
 			go func() {
 				defer guard.Recover("ssh keepalive request")
 				_, _, err := client.SendRequest("keepalive@openssh.com", true, nil)
+				if err == nil {
+					lastReply.Store(time.Now().UnixNano())
+				}
 				done <- err
 			}()
 			select {
@@ -126,10 +140,9 @@ func KeepAlive(client *ssh.Client, interval time.Duration, maxMissed int) {
 				if err != nil {
 					return // connection closed
 				}
-				missed = 0
 			case <-time.After(interval):
-				missed++
-				if missed >= maxMissed {
+				silent := time.Since(time.Unix(0, lastReply.Load()))
+				if silent >= time.Duration(maxMissed)*interval {
 					client.Close()
 					return
 				}

@@ -148,3 +148,28 @@ func RouteBrokers(fallback Broker, byPrefix map[string]Broker) Broker {
 		return fallback(ctx, ref, t)
 	}
 }
+
+// TestSignIn tries a configuration's sign-in alone, without a connection
+// (CyberArk: the PVWA's sign-in, its window for SAML and OIDC, the
+// session checked on the API). It answers the method it signed in with.
+func (s *PluginService) TestSignIn(ctx context.Context, configID string) (string, error) {
+	cfg, err := s.configs.Get(ctx, configID)
+	if err != nil {
+		return "", err
+	}
+	p, err := s.installedPlugin(ctx, cfg.PluginID)
+	if err != nil {
+		return "", err
+	}
+	tester, ok := p.(plugins.SignInTester)
+	if !ok {
+		return "", errs.New(plugins.ErrUnsupported, nil)
+	}
+	settings, err := s.settings(ctx, p, cfg)
+	if err != nil {
+		return "", err
+	}
+	ctx = plugins.WithWebLogin(ctx, WebLoginWindow)
+	ctx = plugins.WithBrowserLogin(ctx, BrowserLoginLink)
+	return tester.TestSignIn(ctx, settings)
+}

@@ -136,6 +136,15 @@ export function Sync(id: string): $CancellablePromise<plugins$0.SyncResult> {
 }
 
 /**
+ * TestSignIn tries a configuration's sign-in alone, without a connection
+ * (CyberArk: the PVWA's sign-in, its window for SAML and OIDC, the
+ * session checked on the API). It answers the method it signed in with.
+ */
+export function TestSignIn(configID: string): $CancellablePromise<string> {
+    return $Call.ByID(3469442649, configID);
+}
+
+/**
  * Uninstall disables a plugin; an external one is also deleted. Its
  * configurations must be deleted first.
  */

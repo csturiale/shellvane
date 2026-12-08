@@ -93,7 +93,8 @@ export interface Generator {
 
 /**
  * GeneratorHost is the host of each row: Name, its address, and the user
- * and port when not the defaults (all with {{params}}).
+ * and port when not the defaults (all with {{params}}). A row whose host
+ * already exists on this computer uses it: its address may be empty.
  */
 export interface GeneratorHost {
     "name": string;

@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -83,12 +84,19 @@ type CyberArk struct {
 	// app once it shows it without a session the API accepts (0: the
 	// default, tests set less).
 	WebAppGrace time.Duration
+	// TokenCheckTimeout bounds the API call that checks a session token
+	// the sign-in window read (0: pvwaTokenCheckTimeout).
+	TokenCheckTimeout time.Duration
 }
 
 // pvwaWebAppGrace: the web app may take a moment to keep its session;
 // after that, a window left on it would only wait for the 5-minute
 // timeout while the user thinks the sign-in is still going on.
 const pvwaWebAppGrace = 20 * time.Second
+
+// pvwaTokenCheckTimeout: past it, a session token's check is given up with
+// the likely reasons (a certificate prompt not answered, no route).
+const pvwaTokenCheckTimeout = 30 * time.Second
 
 // Manifest describes the plugin.
 func (CyberArk) Manifest() plugins.Manifest {
@@ -154,8 +162,35 @@ func (p CyberArk) Credentials(ctx context.Context, s map[string]string, t plugin
 	return p.pvwa(call, s, t)
 }
 
+// pvwaClients keeps one HTTP client per certificate setting while the app
+// runs: its connections and TLS sessions are reused, so a sign-in after
+// another does not shake hands again, which with the device's certificate
+// means signing with its key (macOS may ask to allow that each time).
+var pvwaClients = struct {
+	sync.Mutex
+	m map[string]*http.Client
+}{m: map[string]*http.Client{}}
+
 // client is the HTTP client, with the client certificate if one is set.
 func (p CyberArk) client(s map[string]string) (*http.Client, error) {
+	if p.Client != nil {
+		return p.newClient(s)
+	}
+	key := strings.Join([]string{s["fingerprint"], s["clientCert"], s["clientKey"]}, "\x00")
+	pvwaClients.Lock()
+	defer pvwaClients.Unlock()
+	if c := pvwaClients.m[key]; c != nil {
+		return c, nil
+	}
+	c, err := p.newClient(s)
+	if err == nil {
+		pvwaClients.m[key] = c
+	}
+	return c, err
+}
+
+// newClient makes the HTTP client, with the client certificate if one is set.
+func (p CyberArk) newClient(s map[string]string) (*http.Client, error) {
 	mk := p.Client
 	if mk == nil {
 		mk = client
@@ -257,6 +292,46 @@ func pvwaCached(key string, now time.Time) string {
 	return sess.token
 }
 
+// pvwaLogons are the sign-ins under way, by session key: environments
+// started together (a restored window) share one, so one sign-in window
+// opens and its session serves them all.
+var pvwaLogons = struct {
+	sync.Mutex
+	m map[string]*pvwaFlight
+}{m: map[string]*pvwaFlight{}}
+
+type pvwaFlight struct {
+	done  chan struct{}
+	token string
+	err   error
+}
+
+// pvwaSignIn runs logon for key, once at a time: a call that comes while
+// one runs waits for it (or for its own ctx) and gets its result.
+func pvwaSignIn(ctx context.Context, key string, logon func() (string, error)) (string, error) {
+	pvwaLogons.Lock()
+	if f := pvwaLogons.m[key]; f != nil {
+		pvwaLogons.Unlock()
+		select {
+		case <-f.done:
+			return f.token, f.err
+		case <-ctx.Done():
+			return "", errs.Wrap(ctx.Err(), plugins.ErrCommand, errs.Params{"command": "cyberark", "detail": "cancelled while another sign-in was running"})
+		}
+	}
+	f := &pvwaFlight{done: make(chan struct{})}
+	pvwaLogons.m[key] = f
+	pvwaLogons.Unlock()
+	defer func() {
+		pvwaLogons.Lock()
+		delete(pvwaLogons.m, key)
+		pvwaLogons.Unlock()
+		close(f.done)
+	}()
+	f.token, f.err = logon()
+	return f.token, f.err
+}
+
 func pvwaStore(key, token string, now time.Time) {
 	pvwaSessions.Lock()
 	defer pvwaSessions.Unlock()
@@ -320,7 +395,10 @@ const pvwaProbe = `(function () {
   var out = {};
   // The PVWA's answer to the SAML form posted with apiUse=true: its API
   // session token, or its error.
-  var body = document.body && document.body.innerText ? document.body.innerText.trim() : '';
+  // innerText is empty in some documents a response makes (text, JSON):
+  // textContent, of the body or the whole document, is not.
+  var b = document.body, d = document.documentElement;
+  var body = String((b && (b.innerText || b.textContent)) || (d && d.textContent) || '').trim();
   if (body.length < 8192 && /^"?[A-Za-z0-9+\/=._-]{40,}"?$/.test(body)) {
     // A page that is only a token, quoted (JSON) or not, wherever the
     // PVWA answers it; the app checks it with the API before using it.
@@ -438,6 +516,32 @@ func (p CyberArk) pvwaWebLogon(call pamCall, s map[string]string, base, method s
 	defer stopWindow()
 	var webApp *time.Timer
 	var webAppGaveUp atomic.Bool
+	// A token is checked once: the page and its probe both report it.
+	var checkMu sync.Mutex
+	checked := map[string]error{}
+	check := func(t string) error {
+		checkMu.Lock()
+		defer checkMu.Unlock()
+		if err, ok := checked[t]; ok {
+			return err
+		}
+		limit := p.TokenCheckTimeout
+		if limit <= 0 {
+			limit = pvwaTokenCheckTimeout
+		}
+		ctx, cancel := context.WithTimeout(call.ctx, limit)
+		defer cancel()
+		c := call
+		c.ctx = ctx
+		err := p.pvwaCheck(c, base, t)
+		if err != nil && ctx.Err() == context.DeadlineExceeded && call.ctx.Err() == nil {
+			err = errs.New(plugins.ErrCommand, errs.Params{"command": "cyberark", "detail": fmt.Sprintf(
+				"the PVWA's API did not answer within %s: if macOS asked to use a certificate's key or to choose a certificate, allow it; "+
+					"a proxy or VPN may also keep the app from reaching the PVWA", limit)})
+		}
+		checked[t] = err
+		return err
+	}
 	defer func() {
 		if webApp != nil {
 			webApp.Stop()
@@ -477,7 +581,7 @@ func (p CyberArk) pvwaWebLogon(call pamCall, s map[string]string, base, method s
 		// The token the PVWA answered to the SAML form (apiUse): it is the
 		// session, or the reason why not.
 		if t := strings.TrimSpace(values["token"]); t != "" {
-			if err := p.pvwaCheck(call, base, t); err != nil {
+			if err := check(t); err != nil {
 				seen = append(seen, "(the PVWA's API refused its session token: "+errDetail(err)+")")
 				values[plugins.WebLoginStop] = "1"
 				return false
@@ -486,7 +590,7 @@ func (p CyberArk) pvwaWebLogon(call pamCall, s map[string]string, base, method s
 			return true
 		}
 		for _, c := range tokenCandidates(values) {
-			if p.pvwaWorks(call, base, c) {
+			if check(c) == nil {
 				token = c
 				return true
 			}
@@ -518,6 +622,9 @@ func (p CyberArk) pvwaWebLogon(call pamCall, s map[string]string, base, method s
 		// an API session: the window then shows its token.
 		ctx := plugins.WithSAMLFields(winCtx, map[string]string{"apiUse": "true", "concurrentSession": "true"})
 		ctx = plugins.WithLoginFill(ctx, webLoginFill(s, start))
+		// A PVWA web session kept from an earlier sign-in opens the web
+		// app instead of answering the SAML form with an API session.
+		ctx = plugins.WithFreshHosts(ctx, pvwaHosts(s, start)...)
 		err = plugins.OpenWebLogin(ctx, "CyberArk", start, pvwaProbe, accept)
 	}
 	if token != "" {
@@ -541,11 +648,6 @@ func (p CyberArk) pvwaWebLogon(call pamCall, s map[string]string, base, method s
 		detail += " (" + err.Error() + ")"
 	}
 	return "", errs.New(plugins.ErrCommand, errs.Params{"command": "cyberark", "detail": detail})
-}
-
-// pvwaWorks tells whether the API accepts token.
-func (p CyberArk) pvwaWorks(call pamCall, base, token string) bool {
-	return p.pvwaCheck(call, base, token) == nil
 }
 
 // pvwaCheck asks the API for one account with token.
@@ -587,11 +689,21 @@ func (p CyberArk) pvwa(call pamCall, s map[string]string, t plugins.Target) (plu
 			if web := strings.ToLower(method); web == "saml" || web == "oidc" {
 				logon = p.pvwaWebLogon
 			}
-			if token, err = logon(call, s, base, method); err != nil {
+			token, err = pvwaSignIn(call.ctx, key, func() (string, error) {
+				// Another call may have signed in just before this one.
+				if t := pvwaCached(key, now()); t != "" {
+					return t, nil
+				}
+				t, err := logon(call, s, base, method)
+				if err == nil {
+					pvwaStore(key, t, now())
+				}
+				return t, err
+			})
+			if err != nil {
 				return plugins.Credential{}, err
 			}
 			fresh = true
-			pvwaStore(key, token, now())
 		}
 		cred, err := p.retrieve(call, s, t, base, token)
 		if err == nil || fresh || errs.CodeOf(err) != errPVWAExpired {
@@ -600,6 +712,54 @@ func (p CyberArk) pvwa(call pamCall, s map[string]string, t plugins.Target) (plu
 		pvwaStore(key, "", now()) // the session expired on the PVWA: sign in again
 		token = ""
 	}
+}
+
+// TestSignIn signs in to the PVWA as a connection would, without looking
+// for an account: the kept session is dropped, a new one is made (in the
+// sign-in window for SAML and OIDC) and checked on the API, then kept for
+// the connections that follow.
+func (p CyberArk) TestSignIn(ctx context.Context, s map[string]string) (string, error) {
+	if strings.TrimSpace(s["appId"]) != "" {
+		return "", errs.New(plugins.ErrCommand, errs.Params{"command": "cyberark",
+			"detail": "with an Application ID the Central Credential Provider answers without a sign-in: nothing to try"})
+	}
+	method := or(s["authMethod"], "CyberArk")
+	web := strings.EqualFold(method, "saml") || strings.EqualFold(method, "oidc")
+	switch strings.ToLower(method) {
+	case "cyberark", "ldap", "radius", "windows", "saml", "oidc":
+	default:
+		return "", errs.New(plugins.ErrSetting, errs.Params{"key": "authMethod"})
+	}
+	if !web {
+		if err := plugins.Require(s, "username", "password"); err != nil {
+			return "", err
+		}
+	}
+	c, err := p.client(s)
+	if err != nil {
+		return "", err
+	}
+	call := pamCall{ctx: ctx, c: c, command: "cyberark"}
+	base := trimURL(s["url"]) + "/PasswordVault/API"
+	now := p.Now
+	if now == nil {
+		now = time.Now
+	}
+	key := pvwaKey(s)
+	pvwaStore(key, "", now())
+	logon := p.pvwaLogon
+	if web {
+		logon = p.pvwaWebLogon
+	}
+	token, err := logon(call, s, base, method)
+	if err != nil {
+		return "", err
+	}
+	if err := p.pvwaCheck(call, base, token); err != nil {
+		return "", errs.New(plugins.ErrCommand, errs.Params{"command": "cyberark", "detail": "signed in, but the PVWA's API refused the session: " + errDetail(err)})
+	}
+	pvwaStore(key, token, now())
+	return method, nil
 }
 
 // defaultReason is the reason logged by the PVWA when none is set.
@@ -777,6 +937,20 @@ func webAppValues(values map[string]string) bool {
 	return false
 }
 
+// pvwaHosts are the PVWA's host and its sign-in page's (once each).
+func pvwaHosts(s map[string]string, start string) []string {
+	var out []string
+	for _, raw := range []string{s["url"], start} {
+		if u, err := url.Parse(strings.TrimSpace(raw)); err == nil && u.Hostname() != "" {
+			h := strings.ToLower(u.Hostname())
+			if len(out) == 0 || out[len(out)-1] != h {
+				out = append(out, h)
+			}
+		}
+	}
+	return out
+}
+
 // webLoginFill is what the sign-in window fills in for the user: the
 // sign-in page's user name and password from the settings, on the PVWA's
 // host, the sign-in page's, and the identity provider hosts listed in
@@ -805,5 +979,14 @@ func webLoginFill(s map[string]string, start string) plugins.LoginFill {
 	for _, h := range strings.FieldsFunc(s["webLoginHosts"], func(r rune) bool { return r == ',' || r == ';' || r == ' ' || r == '\n' }) {
 		add(h)
 	}
+	for _, h := range knownSignInHosts {
+		add(h)
+	}
 	return f
 }
+
+// knownSignInHosts are the sign-in pages of the identity providers whose
+// host is the same for every company (Microsoft Entra ID, Google): filled
+// in without listing them. Providers with a host per company (Okta,
+// CyberArk Identity, Ping…) go in webLoginHosts.
+var knownSignInHosts = []string{"login.microsoftonline.com", "login.microsoft.com", "accounts.google.com"}

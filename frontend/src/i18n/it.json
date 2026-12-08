@@ -95,6 +95,8 @@
     "envLogins": "Login degli ambienti",
     "envBrowser": "Browser per le pagine di accesso",
     "envBrowserHint": "Dove gcloud, az e aws sso aprono la pagina di accesso durante il login di un ambiente. Automatico usa il browser predefinito; quando l’ambiente chiede una finestra privata e il predefinito non ne ha una (Safari), il primo tra Chrome, Edge, Brave, Chromium e Firefox. Un ambiente può sceglierne un altro.",
+    "envPrivate": "Apri sempre le pagine di accesso in una finestra privata",
+    "envPrivateHint": "Per il login di ogni ambiente, anche quelli senza l'opzione spuntata, e per i terminali locali quando il browser qui sotto vale per tutti: una sessione Google o Microsoft già aperta nel browser non può accedere con l'account sbagliato. Safari non ha una finestra privata apribile così: viene usato un altro browser installato.",
     "envBrowserAuto": "Automatico",
     "envBrowserCustom": "Comando personalizzato",
     "envBrowserCommand": "Comando",
@@ -103,7 +105,6 @@
     "envClipboardHint": "Quando un ambiente legge la password del login da un plugin delle credenziali, la password viene tolta dagli appunti dopo questo tempo (10–600 secondi), a meno che tu non abbia copiato altro.",
     "browserAll": "Usa questo browser in tutti i terminali locali",
     "browserAllHint": "Non solo nei login degli ambienti: gli strumenti avviati a mano in un terminale locale (gcloud, az, aws sso…) aprono le pagine di accesso nel browser qui sopra. Vale per i nuovi terminali.",
-    "browserAllPrivate": "In una finestra privata",
     "browserAllLinks": "Apri i link di accesso stampati nel terminale",
     "browserAllLinksHint": "Per gli strumenti che stampano il link invece di aprire il browser (--no-browser, codici dispositivo): Shellvane lo apre nel browser qui sopra, al massimo 5 per terminale.",
     "seconds": "s",
@@ -268,7 +269,7 @@
       "generatorNotFound": "Il generatore non esiste più.",
       "generatorDuplicate": "“{{name}}” è sia un valore delle righe sia una variabile dell'ambiente: dai al valore un altro nome.",
       "modelInvalid": "Il modello non si può usare ({detail}): deve essere un file di modello di Shellvane (shellvaneModel: 1) con nome, parametri e una riga d'esempio.",
-      "generatorInvalid": "{field, select, name {Dai un nome al generatore.} params {Indica almeno un valore che cambia.} param {“{name}” non può essere il nome di un valore: solo lettere, cifre, “_”, “-” e “.”.} rows {Aggiungi almeno una riga.} value {Riga {row}: indica un valore per “{name}”.} environmentName {La riga {row} crea un ambiente chiamato “{name}”, come un'altra riga: metti nel nome dell'ambiente un valore che cambia.} port {Riga {row}: la porta del tunnel non è un numero di porta.} host {Riga {row}: l'host ha bisogno di un nome e di un indirizzo.} hostPort {Riga {row}: la porta dell'host non è un numero di porta.} other {Il generatore non è valido.}}"
+      "generatorInvalid": "{field, select, name {Dai un nome al generatore.} params {Indica almeno un valore che cambia.} param {“{name}” non può essere il nome di un valore: solo lettere, cifre, “_”, “-” e “.”.} rows {Aggiungi almeno una riga.} value {Riga {row}: indica un valore per “{name}”.} environmentName {La riga {row} crea un ambiente chiamato “{name}”, come un'altra riga: metti nel nome dell'ambiente un valore che cambia.} port {Riga {row}: la porta del tunnel non è un numero di porta.} host {Riga {row}: l'host ha bisogno di un nome.} hostAddress {Riga {row}: “{name}” non è su questo computer: indica il suo indirizzo per salvarlo, o scegli un host che esiste.} hostPort {Riga {row}: la porta dell'host non è un numero di porta.} other {Il generatore non è valido.}}"
     },
     "sessionlog": {
       "createFailed": "Impossibile creare {{path}}.",
@@ -682,6 +683,8 @@
     "sharedLogins": "Accessi condivisi"
   },
   "sessions": {
+    "moveTabLeft": "Sposta a sinistra",
+    "moveTabRight": "Sposta a destra",
     "connecting": "Connessione a {{title}}…",
     "retry": "Riprova",
     "reconnect": "Riconnetti",
@@ -1642,6 +1645,16 @@
       "fromEnvironment": "Un ambiente che funziona",
       "presetHint": "Scegli la configurazione più vicina alla tua: la prima riga ha valori d'esempio da sostituire. Host e tunnel che mancano su questo computer vengono creati quando generi; il modello si può modificare al passo successivo. I plugin dello store possono portare altri modelli.",
       "choosePreset": "Scegli un modello.",
+      "searchHost": "Cerca tra gli host salvati, o scrivine uno nuovo",
+      "noSavedHost": "Nessun host salvato corrisponde: un nuovo host con questo nome",
+      "rowHosts": "Jump host delle righe:",
+      "savedShort": "salvato",
+      "newShort": "nuovo, salvato quando generi",
+      "hostForAll": "Jump host per tutte le righe",
+      "hostFromRows": "{param} è il jump host di ogni riga: scegline uno salvato al passo 2 (viene usato così com'è), oppure indica lì nome e indirizzo di uno nuovo.",
+      "existingHost": "Host su questo computer",
+      "newHost": "Nuovo host: salvato quando generi",
+      "notNeeded": "Non serve",
       "fromFile": "Un file di modello",
       "fileHint": "Incolla un modello (YAML, come lo scrive Copia come modello) o scegline il file. La sua riga d'esempio è la prima riga da cambiare.",
       "chooseFile": "Scegli un file…",
@@ -2067,6 +2080,10 @@
     "copyAddress": "Copia indirizzo"
   },
   "plugins": {
+    "testSignIn": "Prova l'accesso",
+    "testingSignIn": "Accesso in corso…",
+    "testSignInHint": "Salva, poi accede solo con queste impostazioni, come farebbe una connessione (la finestra di accesso per SAML o OIDC), e verifica la sessione: non servono ambienti né host.",
+    "signInTested": "Accesso riuscito ({method}): la sessione funziona e resta per le prossime connessioni.",
     "environmentModels": "{n, plural, one {# modello d’ambiente} other {# modelli d’ambiente}}",
     "title": "Plugin",
     "add": "Aggiungi un plugin",

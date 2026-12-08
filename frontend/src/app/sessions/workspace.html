@@ -4,6 +4,7 @@
       class="tabs"
       role="tablist"
       [class.drop-new]="dropTab() === 0"
+      [class.insert-end]="tabInsert() === -1"
     >
       @for (tab of store.tabs(); track tab.key) {
         @let pane = store.pane(tab.focus);
@@ -17,7 +18,10 @@
           (keydown.enter)="store.activate(tab.key)"
           (auxclick)="$event.button === 1 && close(tab)"
           (contextmenu)="tabMenu($event, tab)"
+          (pointerdown)="onTabPointerDown($event, tab.key)"
           [class.drop-target]="dropTab() === tab.key"
+          [class.insert-before]="tabInsert() === tab.key"
+          [class.dragging]="draggingTab() === tab.key"
           [attr.data-tab-key]="tab.key"
           [style.--tab-color]="pane?.color ? colorVar(pane!.color) : null"
           [title]="pane ? t('sessions.paneTooltip', { label: label(pane), state: t('sessions.states.' + pane.state) }) : ''"

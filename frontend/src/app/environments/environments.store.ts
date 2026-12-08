@@ -725,7 +725,7 @@ export class EnvironmentsStore {
       run.panes.push(await this.sessions.openLocal(undefined, {
           script: [expand(login, values)],
           gcloud: env.gcloud,
-          browser: this.browserPrefs.choice(env.login.browser ?? '', !!env.login.privateBrowser),
+          browser: this.browserPrefs.choice(env.login.browser ?? '', !!env.login.privateBrowser || this.browserPrefs.settings().envPrivate),
           openLinks: !!env.login.openLinks,
         }));
       if (check) {

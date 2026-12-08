@@ -168,6 +168,13 @@ type Plugin interface {
 	Run(ctx context.Context, settings map[string]string, t Target, action, item string, exec Exec) (Result, error)
 }
 
+// SignInTester is a credential plugin that can sign in alone, to try its
+// settings (and its sign-in window) without a connection: it answers what
+// it signed in with (e.g. "SAML"); the app words the result.
+type SignInTester interface {
+	TestSignIn(ctx context.Context, settings map[string]string) (string, error)
+}
+
 // Base answers ErrUnsupported for every capability; plugins embed it and
 // implement theirs.
 type Base struct{}

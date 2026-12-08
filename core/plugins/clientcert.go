@@ -39,6 +39,8 @@ func WithSystemClientCertificate(c *http.Client) *http.Client {
 	} else {
 		tr.TLSClientConfig = tr.TLSClientConfig.Clone()
 	}
+	// Resumed TLS sessions need no new signature with the certificate's key.
+	tr.TLSClientConfig.ClientSessionCache = tls.NewLRUClientSessionCache(32)
 	tr.TLSClientConfig.GetClientCertificate = func(cri *tls.CertificateRequestInfo) (*tls.Certificate, error) {
 		host, _ := cri.Context().Value(certHostKey{}).(string)
 		cert, err := SystemClientCertificate(host, cri.AcceptableCAs)

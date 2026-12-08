@@ -64,6 +64,15 @@ export function Detach(payload: string, sessionIDs: string[] | null): $Cancellab
 }
 
 /**
+ * KeepAwakeWhileOpen keeps the computer from sleeping when idle while terminals
+ * are open, so a download or a long command goes on with the app in the
+ * background; with none open it may sleep again.
+ */
+export function KeepAwakeWhileOpen(): $CancellablePromise<void> {
+    return $Call.ByID(4267223471);
+}
+
+/**
  * KubeContexts lists the kubectl contexts where the pane runs: this
  * computer or the server.
  */

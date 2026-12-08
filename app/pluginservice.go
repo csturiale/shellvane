@@ -30,6 +30,8 @@ type PluginInfo struct {
 	// computer lacks (looked up in PATH).
 	Missing   []string `json:"missing"`
 	Installed bool     `json:"installed"`
+	// SignInTest: the plugin can try its sign-in alone (TestSignIn).
+	SignInTest bool `json:"signInTest,omitempty"`
 }
 
 // StoreItem is a plugin of the store, with what is installed here.
@@ -89,6 +91,9 @@ func (s *PluginService) Plugins(ctx context.Context) []PluginInfo {
 	var out []PluginInfo
 	for _, m := range s.registry.List() {
 		info := PluginInfo{Manifest: m, Missing: []string{}, Installed: installed[m.ID]}
+		if p, err := s.registry.Get(m.ID); err == nil {
+			_, info.SignInTest = p.(plugins.SignInTester)
+		}
 		for _, tool := range m.Requires {
 			if _, err := s.lookPath(tool); err != nil {
 				info.Missing = append(info.Missing, tool)

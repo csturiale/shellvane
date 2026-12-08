@@ -5,15 +5,18 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"html"
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"regexp"
 	"runtime"
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -153,6 +156,63 @@ func pageValues(text string) map[string]string {
 
 var tokenPage = regexp.MustCompile(`^"?[A-Za-z0-9+/=._-]{40,}"?$`)
 
+// pageInfo is a page of a sign-in window, as read by the web view.
+type pageInfo struct {
+	URL      string
+	Text     string
+	Password bool // it has a password field
+	// ContentType is the document's (a token can come as text, JSON, HTML).
+	ContentType string
+}
+
+// readBounded is readPage that gives up after 3 seconds, so the window's
+// loop goes on (and can be closed) whatever the web view does; a read still
+// running is not started again.
+var reading atomic.Bool
+
+func readBounded(win *application.WebviewWindow) (pageInfo, bool) {
+	if !reading.CompareAndSwap(false, true) {
+		return pageInfo{}, false
+	}
+	type result struct {
+		page pageInfo
+		ok   bool
+	}
+	ch := make(chan result, 1)
+	go func() {
+		defer reading.Store(false)
+		p, ok := readPage(win)
+		ch <- result{p, ok}
+	}()
+	select {
+	case r := <-ch:
+		return r.page, r.ok
+	case <-time.After(3 * time.Second):
+		return pageInfo{}, false
+	}
+}
+
+// pageWhere is a page's host and path, for the log: no query or fragment,
+// which can hold codes and tokens.
+func pageWhere(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return "(no address)"
+	}
+	return u.Scheme + "://" + u.Host + u.Path
+}
+
+// fillsHost tells whether the fill script fills in pages of host.
+func fillsHost(f plugins.LoginFill, host string) bool {
+	host = strings.ToLower(host)
+	for _, h := range f.Hosts {
+		if host == h || strings.HasSuffix(host, "."+h) {
+			return true
+		}
+	}
+	return false
+}
+
 // signInRedirectPage is a page that only goes to startURL.
 func signInRedirectPage(startURL string) string {
 	u, _ := json.Marshal(startURL)
@@ -184,8 +244,17 @@ func WebLoginWindow(ctx context.Context, title, startURL, probe string, accept f
 	done := make(chan struct{})
 	var once sync.Once
 	finish := func() { once.Do(func() { close(done) }) }
-	var mu sync.Mutex // accept runs for one report at a time
+	var mu sync.Mutex        // accept runs for one report at a time
+	var reports atomic.Int32 // what the page's probe sent
 
+	// The window, once made: hidden as soon as a session token is reported,
+	// while it is checked (it shows nothing more the user needs).
+	var shown atomic.Pointer[application.WebviewWindow]
+	hide := func() {
+		if w := shown.Load(); w != nil {
+			w.Hide()
+		}
+	}
 	srv := &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != path {
 			http.NotFound(w, r)
@@ -201,12 +270,18 @@ func WebLoginWindow(ctx context.Context, title, startURL, probe string, accept f
 			}
 		}
 		sort.Strings(keys)
+		reports.Add(1)
 		log.Printf("sign-in window %q reported: %s (names only)", title, strings.Join(keys, ", "))
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
+		if values["token"] != "" {
+			hide()
+		}
 		mu.Lock()
+		began := time.Now()
 		ok := accept(values)
 		mu.Unlock()
+		log.Printf("sign-in window %q: report checked in %s, accepted: %v", title, time.Since(began).Round(time.Millisecond), ok)
 		if ok {
 			w.Write([]byte(`<!doctype html><meta charset="utf-8"><title>` + html.EscapeString(title) + `</title><body style="font:15px system-ui;padding:40px">` + html.EscapeString(title) + ` ✓</body>`))
 			finish()
@@ -239,7 +314,8 @@ func WebLoginWindow(ctx context.Context, title, startURL, probe string, accept f
 	defer srv.Close()
 
 	ret, _ := json.Marshal(back)
-	startHook := startScript(string(ret), plugins.SAMLFields(ctx), probe, plugins.LoginFillOf(ctx))
+	fill := plugins.LoginFillOf(ctx)
+	startHook := startScript(string(ret), plugins.SAMLFields(ctx), probe, fill)
 	opts := application.WebviewWindowOptions{
 		Title:  title,
 		Width:  520,
@@ -258,7 +334,18 @@ func WebLoginWindow(ctx context.Context, title, startURL, probe string, accept f
 		opts.HTML = signInRedirectPage(startURL)
 		opts.JS = startHook
 	}
+	fresh := plugins.FreshHostsOf(ctx)
+	if len(fresh) > 0 && !freshInWindow {
+		n, ok := forgetCookies(fresh)
+		log.Printf("sign-in window %q: %d records and cookies of %s forgotten (done: %v)", title, n, strings.Join(fresh, ", "), ok)
+	}
+	clearFirst := len(fresh) > 0 && freshInWindow
+	if clearFirst {
+		// A blank page first: the cookies go before the sign-in page loads.
+		opts.HTML = `<!doctype html><meta charset="utf-8"><title>` + html.EscapeString(title) + `</title>`
+	}
 	win := a.Window.NewWithOptions(opts)
+	shown.Store(win)
 	closed := make(chan struct{})
 	var closeOnce sync.Once
 	win.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {
@@ -273,20 +360,43 @@ func WebLoginWindow(ctx context.Context, title, startURL, probe string, accept f
 	}()
 	win.Show()
 	win.Focus()
+	if clearFirst {
+		n, ok := forgetCookiesIn(win, fresh)
+		log.Printf("sign-in window %q: data of %d of %s forgotten (done: %v)", title, n, strings.Join(fresh, ", "), ok)
+		win.SetURL(startURL)
+	}
 
-	lastPage := ""
-	tick := time.NewTicker(150 * time.Millisecond)
-	defer tick.Stop()
 	// An identity provider's page posts its SAML response as soon as it
 	// loads, faster than the probe's ticks: a script at the start of every
 	// page catches the post instead (where the web view allows it).
 	hooked := runtime.GOOS == "windows" // set with the window's options there
+	lastPage, lastWhere, lastPassword := "", "", false
+	unread, read, lastLen, lastToken, lastType := 0, 0, 0, false, ""
+	lastBeat := time.Now()
+	// What the window saw, for the error when it is closed without a
+	// session: names, counts and lengths only, no values.
+	closedErr := func() error {
+		script := "not installed"
+		if hooked {
+			script = "installed"
+		}
+		where := lastWhere
+		if where == "" {
+			where = "none"
+		}
+		state := fmt.Sprintf("window closed; start script %s; page read %d times (%d failed); last page %s (%s), %d characters, a token: %v; probe reports %d",
+			script, read, unread, where, lastType, lastLen, lastToken, reports.Load())
+		log.Printf("sign-in window %q: %s", title, state)
+		return errs.New(sshengine.ErrCancelled, errs.Params{"window": state})
+	}
+	tick := time.NewTicker(150 * time.Millisecond)
+	defer tick.Stop()
 	for {
 		select {
 		case <-done:
 			return nil
 		case <-closed:
-			return errs.New(sshengine.ErrCancelled, nil)
+			return closedErr()
 		case <-ctx.Done():
 			if strings.Contains(ctx.Err().Error(), "deadline") {
 				return errs.New(plugins.ErrCommand, errs.Params{"command": "sign-in", "detail": "timed out"})
@@ -302,19 +412,54 @@ func WebLoginWindow(ctx context.Context, title, startURL, probe string, accept f
 			// natively where possible: it does not depend on the probe.
 			select {
 			case <-closed:
-				return errs.New(sshengine.ErrCancelled, nil) // never read a closed window
+				return closedErr() // never read a closed window
 			default:
 			}
-			if _, text, ok := readPage(win); ok && text != lastPage {
-				lastPage = text
-				if values := pageValues(text); values != nil {
-					log.Printf("sign-in window %q: page read, it holds a token or an error", title)
-					mu.Lock()
-					accepted := accept(values)
-					mu.Unlock()
-					if accepted || values[plugins.WebLoginStop] != "" {
-						return nil
+			if time.Since(lastBeat) >= 10*time.Second {
+				lastBeat = time.Now()
+				log.Printf("sign-in window %q: still open; page read %d times (%d failed); last page %s (%s), %d characters", title, read, unread, lastWhere, lastType, lastLen)
+			}
+			page, ok := readBounded(win)
+			if !ok {
+				// Said once, then every 20 s: without it the page's token
+				// is seen only by the probe.
+				if unread++; unread == 1 || unread%133 == 0 {
+					log.Printf("sign-in window %q: its page cannot be read (%d tries)", title, unread)
+				}
+				continue
+			}
+			read++
+			lastLen = len(strings.TrimSpace(page.Text))
+			lastType = page.ContentType
+			if where := pageWhere(page.URL); where != lastWhere || page.Password != lastPassword {
+				lastWhere, lastPassword = where, page.Password
+				note := ""
+				if page.Password && !fill.Empty() {
+					if u, err := url.Parse(page.URL); err == nil && fillsHost(fill, u.Hostname()) {
+						note = ", password field: filled in"
+					} else {
+						note = ", password field: not filled in, its host is not among the plugin's sign-in hosts"
 					}
+				}
+				log.Printf("sign-in window %q: page %s (%d characters%s)", title, where, len(strings.TrimSpace(page.Text)), note)
+			}
+			if page.Text == lastPage {
+				continue
+			}
+			lastPage = page.Text
+			if values := pageValues(page.Text); values != nil {
+				lastToken = values["token"] != ""
+				log.Printf("sign-in window %q: page read, it holds a token or an error", title)
+				if values["token"] != "" {
+					hide()
+				}
+				mu.Lock()
+				began := time.Now()
+				accepted := accept(values)
+				mu.Unlock()
+				log.Printf("sign-in window %q: page checked in %s, accepted: %v", title, time.Since(began).Round(time.Millisecond), accepted)
+				if accepted || values[plugins.WebLoginStop] != "" {
+					return nil
 				}
 			}
 		}

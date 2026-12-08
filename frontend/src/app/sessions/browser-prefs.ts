@@ -13,10 +13,14 @@ export interface BrowserSettings {
   command: string;
   /** Seconds a login password copied by an environment stays on the clipboard. */
   seconds: number;
+  /**
+   * Sign-in pages open in a private window: every environment's, whatever
+   * the environment says, and those of local terminals when allTerminals.
+   */
+  envPrivate: boolean;
   /** Every local terminal uses the browser (BROWSER), not only environment logins. */
   allTerminals: boolean;
-  /** In every local terminal: a private window, and opening the sign-in links printed. */
-  allPrivate: boolean;
+  /** In every local terminal: opening the sign-in links printed. */
   allLinks: boolean;
 }
 
@@ -27,8 +31,9 @@ export class BrowserPrefs {
     browser: readPreference('environments.browser') ?? '',
     command: readPreference('environments.browserCommand') ?? '',
     seconds: Number(readPreference('environments.clipboardSeconds') ?? 45),
+    // One setting since both were merged: the local terminals' former one counts.
+    envPrivate: (readPreference('environments.alwaysPrivate') ?? readPreference('browser.allPrivate')) === 'true',
     allTerminals: readPreference('browser.allTerminals') === 'true',
-    allPrivate: readPreference('browser.allPrivate') === 'true',
     allLinks: readPreference('browser.allLinks') === 'true',
   });
 
@@ -38,8 +43,8 @@ export class BrowserPrefs {
     writePreference('environments.browser', v.browser);
     writePreference('environments.browserCommand', v.command);
     writePreference('environments.clipboardSeconds', String(v.seconds));
+    writePreference('environments.alwaysPrivate', String(v.envPrivate));
     writePreference('browser.allTerminals', String(v.allTerminals));
-    writePreference('browser.allPrivate', String(v.allPrivate));
     writePreference('browser.allLinks', String(v.allLinks));
   }
 

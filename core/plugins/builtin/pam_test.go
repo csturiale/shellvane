@@ -3,10 +3,12 @@ package builtin
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -441,7 +443,7 @@ func TestCyberArkWebLoginFill(t *testing.T) {
 		"webLoginHosts":    "login.example.com, https://idp.example.org/saml ; *.evil.example ;LOGIN.example.com",
 	}
 	f := webLoginFill(s, "https://sso.example.com/PasswordVault/v10/logon/saml")
-	want := []string{"vault.example.com", "sso.example.com", "login.example.com", "idp.example.org"}
+	want := []string{"vault.example.com", "sso.example.com", "login.example.com", "idp.example.org", "login.microsoftonline.com", "login.microsoft.com", "accounts.google.com"}
 	if f.User != "alice@example.com" || f.Password != "pw" || strings.Join(f.Hosts, ",") != strings.Join(want, ",") {
 		t.Fatalf("fill = %+v", f)
 	}
@@ -454,7 +456,7 @@ func TestCyberArkWebLoginFill(t *testing.T) {
 	})
 	s["authMethod"] = "SAML"
 	CyberArk{}.Credentials(ctx, s, plugins.Target{Hostname: "web", User: "deploy"})
-	if got.Password != "pw" || strings.Join(got.Hosts, ",") != "vault.example.com,login.example.com,idp.example.org" {
+	if got.Password != "pw" || strings.Join(got.Hosts, ",") != "vault.example.com,login.example.com,idp.example.org,login.microsoftonline.com,login.microsoft.com,accounts.google.com" {
 		t.Fatalf("the window got %+v", got)
 	}
 }
@@ -474,5 +476,165 @@ func TestCyberArkSharesNoPersonalSetting(t *testing.T) {
 		if _, ok := r.Settings[k]; ok {
 			t.Errorf("%s was shared", k)
 		}
+	}
+}
+
+// A session token the page and its probe both report is checked once, and
+// a PVWA API that does not answer ends the sign-in with the likely reasons
+// instead of keeping it waiting.
+func TestCyberArkTokenCheckedOnceAndBounded(t *testing.T) {
+	resetPVWA()
+	checks := 0
+	hang := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/PasswordVault/API/Accounts" && r.URL.Query().Get("limit") == "1" {
+			checks++
+			if r.Header.Get("Authorization") == "slow-token-0123456789abcdef" {
+				<-hang
+				return
+			}
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer srv.Close()
+	defer close(hang) // before Close, which waits for the hanging handler
+	s := map[string]string{"url": srv.URL, "authMethod": "SAML"}
+	web := plugins.Target{Hostname: "web", User: "deploy"}
+
+	twice := func(token string) plugins.WebLogin {
+		return func(_ context.Context, _, _, _ string, accept func(map[string]string) bool) error {
+			for i := 0; i < 2; i++ {
+				v := map[string]string{"token": token}
+				if accept(v) || v[plugins.WebLoginStop] != "" {
+					return nil
+				}
+			}
+			return nil
+		}
+	}
+	// Refused: one check for two reports (the second gets the same answer).
+	twiceRefused := func(_ context.Context, _, _, _ string, accept func(map[string]string) bool) error {
+		accept(map[string]string{"token": "refused-token-0123456789abcdef"})
+		accept(map[string]string{"token": "refused-token-0123456789abcdef"})
+		return nil
+	}
+	CyberArk{}.Credentials(plugins.WithWebLogin(context.Background(), twiceRefused), s, web)
+	if checks != 1 {
+		t.Fatalf("the same token was checked %d times", checks)
+	}
+
+	resetPVWA()
+	began := time.Now()
+	_, err := CyberArk{TokenCheckTimeout: 200 * time.Millisecond}.Credentials(plugins.WithWebLogin(context.Background(), twice("slow-token-0123456789abcdef")), s, web)
+	if err == nil || !strings.Contains(err.Error(), "did not answer within") || time.Since(began) > 5*time.Second {
+		t.Fatalf("slow API: %v after %s", err, time.Since(began))
+	}
+}
+
+var _ plugins.SignInTester = CyberArk{}
+
+// Trying the sign-in alone: a new session from the window, checked on the
+// API, kept for the connections; a refused token says so.
+func TestCyberArkTestSignIn(t *testing.T) {
+	resetPVWA()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/PasswordVault/API/Accounts" && r.Header.Get("Authorization") == "saml-token-123456" {
+			w.Write([]byte(`{"value":[]}`))
+			return
+		}
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer srv.Close()
+	s := map[string]string{"url": srv.URL, "authMethod": "SAML"}
+	window := func(token string) context.Context {
+		return plugins.WithWebLogin(context.Background(), func(_ context.Context, _, _, _ string, accept func(map[string]string) bool) error {
+			v := map[string]string{"token": token}
+			if accept(v) || v[plugins.WebLoginStop] != "" {
+				return nil
+			}
+			return nil
+		})
+	}
+	msg, err := CyberArk{}.TestSignIn(window("saml-token-123456"), s)
+	if err != nil || msg != "SAML" || pvwaCached(pvwaKey(s), time.Now()) != "saml-token-123456" {
+		t.Fatalf("test sign-in: %q, %v", msg, err)
+	}
+	if _, err := (CyberArk{}).TestSignIn(window("not-the-session-token-at-all"), s); err == nil || !strings.Contains(err.Error(), "refused") {
+		t.Fatalf("refused: %v", err)
+	}
+	if _, err := (CyberArk{}).TestSignIn(context.Background(), map[string]string{"url": srv.URL, "appId": "app"}); err == nil {
+		t.Fatal("an Application ID has no sign-in to try")
+	}
+}
+
+// Before its sign-in window opens, the PVWA's cookies are to be forgotten:
+// a web session kept from an earlier sign-in would open the web app
+// instead of answering with an API session.
+func TestCyberArkWindowForgetsThePVWASession(t *testing.T) {
+	resetPVWA()
+	var fresh []string
+	ctx := plugins.WithWebLogin(context.Background(), func(c context.Context, _, _, _ string, _ func(map[string]string) bool) error {
+		fresh = plugins.FreshHostsOf(c)
+		return errs.New(plugins.ErrCommand, errs.Params{"command": "sign-in", "detail": "closed"})
+	})
+	s := map[string]string{"url": "https://vault.example.com", "authMethod": "SAML", "webLoginUrl": "https://sso.example.com/PasswordVault/v10/logon/saml"}
+	CyberArk{}.Credentials(ctx, s, plugins.Target{Hostname: "web", User: "deploy"})
+	if strings.Join(fresh, ",") != "vault.example.com,sso.example.com" {
+		t.Fatalf("fresh hosts: %v", fresh)
+	}
+	if got := pvwaHosts(map[string]string{"url": "https://vault.example.com:8443"}, "https://vault.example.com/x"); strings.Join(got, ",") != "vault.example.com" {
+		t.Fatalf("one host once: %v", got)
+	}
+}
+
+// Environments started together (a restored window) share one sign-in:
+// one window opens, its session serves both.
+func TestCyberArkConcurrentReadsSignInOnce(t *testing.T) {
+	resetPVWA()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "saml-token-123456" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		switch r.URL.Path {
+		case "/PasswordVault/API/Accounts":
+			w.Write([]byte(`{"value":[{"id":"7_1","userName":"deploy","address":"web"}]}`))
+		case "/PasswordVault/API/Accounts/7_1/Password/Retrieve":
+			w.Write([]byte(`"pw!"`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+	s := map[string]string{"url": srv.URL, "authMethod": "SAML"}
+	var windows atomic.Int32
+	release := make(chan struct{})
+	ctx := plugins.WithWebLogin(context.Background(), func(_ context.Context, _, _, _ string, accept func(map[string]string) bool) error {
+		windows.Add(1)
+		<-release // the user signs in
+		accept(map[string]string{"token": "saml-token-123456"})
+		return nil
+	})
+	results := make(chan error, 2)
+	for i := 0; i < 2; i++ {
+		go func() {
+			cred, err := CyberArk{}.Credentials(ctx, s, plugins.Target{Hostname: "web", User: "deploy"})
+			if err == nil && cred.Password != "pw!" {
+				err = errors.New("wrong password")
+			}
+			results <- err
+		}()
+	}
+	time.Sleep(100 * time.Millisecond) // both are waiting for the sign-in
+	close(release)
+	for i := 0; i < 2; i++ {
+		if err := <-results; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := windows.Load(); n != 1 {
+		t.Fatalf("%d sign-in windows for two reads at once", n)
 	}
 }

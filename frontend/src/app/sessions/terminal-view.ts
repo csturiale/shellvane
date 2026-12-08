@@ -536,6 +536,12 @@ export class TerminalView {
         this.zone.run(() => this.width.set(w));
       }
     }).observe(this.hostEl().nativeElement);
+    // Moving the window to a screen of another density (a laptop's Retina
+    // screen and an external monitor) changes the cells' size but not the
+    // pane's: without a new fit the last rows and columns fall outside it.
+    // The same when the terminal's font finishes loading.
+    this.watchDensity();
+    void document.fonts?.ready.then(() => this.scheduleFit());
 
     this.highlighter = new Highlighter(term);
     this.highlighter.setRules(this.highlightRules());
@@ -1179,6 +1185,22 @@ export class TerminalView {
     if (this.socket?.readyState === 1 && this.pane().state === 'connected') {
       this.socket.send(data);
     }
+  }
+
+  /** Fits again whenever the screen's pixel density changes. */
+  private watchDensity(): void {
+    if (this.destroyed || typeof matchMedia !== 'function') {
+      return;
+    }
+    const mq = matchMedia(`(resolution: ${globalThis.devicePixelRatio || 1}dppx)`);
+    const changed = (): void => {
+      mq.removeEventListener?.('change', changed);
+      this.scheduleFit();
+      // The renderer measures its cells again after the change: once more.
+      setTimeout(() => this.scheduleFit(), 400);
+      this.watchDensity();
+    };
+    mq.addEventListener?.('change', changed);
   }
 
   private scheduleFit(): void {

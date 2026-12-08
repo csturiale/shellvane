@@ -75,6 +75,11 @@
           }
           <span class="spacer"></span>
           <button type="submit" class="btn" [disabled]="busy()">{{ t('plugins.save') }}</button>
+          @if (p?.signInTest) {
+            <button type="button" class="btn" [disabled]="busy()" [title]="t('plugins.testSignInHint')" (click)="testSignIn()">
+              {{ t(busy() ? 'plugins.testingSignIn' : 'plugins.testSignIn') }}
+            </button>
+          }
           @if (p?.capabilities?.includes('inventory')) {
             <button type="button" class="btn primary" [disabled]="busy()" (click)="sync()">
               <svg lucideRefreshCw [size]="14" aria-hidden="true"></svg> {{ t(busy() ? 'plugins.syncing' : 'plugins.sync') }}

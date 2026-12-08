@@ -35,3 +35,26 @@ func TestFlowGate(t *testing.T) {
 		t.Fatal("wait must give up when the context ends")
 	}
 }
+
+// A pause the frontend never lifts (its window stopped running) ends by
+// itself, so the session goes on on the server.
+func TestFlowGatePauseEnds(t *testing.T) {
+	old := pauseMax
+	pauseMax = 50 * time.Millisecond
+	defer func() { pauseMax = old }()
+	g := newFlowGate()
+	g.pause()
+	began := time.Now()
+	if !g.wait(context.Background()) || time.Since(began) < 40*time.Millisecond {
+		t.Fatal("a pause must hold for a while, then end")
+	}
+	if !g.wait(context.Background()) || time.Since(began) > time.Second {
+		t.Fatal("once ended, the gate is open")
+	}
+	g.pause()
+	go func() { time.Sleep(10 * time.Millisecond); g.open() }()
+	began = time.Now()
+	if !g.wait(context.Background()) || time.Since(began) > 40*time.Millisecond {
+		t.Fatal("opened by the frontend, the gate opens at once")
+	}
+}

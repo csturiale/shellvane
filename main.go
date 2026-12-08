@@ -96,6 +96,7 @@ func main() {
 	pluginService := app.NewPluginService(plugins.NewRegistry(builtin.All()...), plugins.NewConfigs(db), repo, vaultStore, filepath.Join(filepath.Dir(dbPath), "plugins"))
 	keyRepo := keys.NewRepo(db, vaultStore)
 	sessions := app.NewSessionService(repo, known, vaultService, keyRepo, emitter)
+	sessions.KeepAwakeWhileOpen()
 	app.EnablePanels(pluginService, sessions)
 	snippetService, themeService := app.NewSnippetService(snippets.New(db)), app.NewThemeService(themes.NewRepo(db))
 	rules, auditLog := automation.NewRepo(db), audit.New(db)
@@ -192,6 +193,8 @@ func main() {
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
 		},
+		// Pages of hidden windows keep running (terminals, downloads).
+		Windows: application.WindowsOptions{AdditionalBrowserArgs: app.BackgroundBrowserArgs},
 	})
 
 	emit = func(name string, data any) { wailsApp.Event.Emit(name, data) }
@@ -209,6 +212,7 @@ func main() {
 	}
 	app.WindowStartOptions(windowState, &windowOptions)
 	window := wailsApp.Window.NewWithOptions(windowOptions)
+	app.KeepRunningInBackground(window)
 	app.RememberWindow(wailsApp, window, windowState)
 	window.OnWindowEvent(events.Common.WindowFilesDropped, func(e *application.WindowEvent) {
 		target := ""
@@ -221,7 +225,7 @@ func main() {
 	// Tabs moved out of the main window open in windows of their own.
 	app.EnableDetach(sessions, func(u string) {
 		log.Printf("opening a window for moved tabs: %s", u)
-		wailsApp.Window.NewWithOptions(application.WebviewWindowOptions{
+		detached := wailsApp.Window.NewWithOptions(application.WebviewWindowOptions{
 			Title:            "Shellvane",
 			Width:            1000,
 			Height:           650,
@@ -230,6 +234,7 @@ func main() {
 			BackgroundColour: application.NewRGB(24, 24, 27),
 			URL:              u,
 		})
+		app.KeepRunningInBackground(detached)
 	})
 	control.Show = func() {
 		window.Show()

@@ -79,8 +79,91 @@ export class Workspace {
   private hoverTab: number | null = null;
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.cancelDrag());
+    inject(DestroyRef).onDestroy(() => {
+      this.cancelDrag();
+      this.cancelTabDrag();
+    });
   }
+
+  // Reordering tabs by dragging them along the bar (pointer events, as
+  // for panes). tabInsert is where the dragged tab would go: before that
+  // tab's key, or -1 at the end.
+  private tabDrag: { key: number; pointer: number; x: number; y: number; moving: boolean } | null = null;
+  protected readonly tabInsert = signal<number | null>(null);
+  protected readonly draggingTab = signal<number | null>(null);
+
+  protected onTabPointerDown(ev: PointerEvent, tabKey: number): void {
+    const el = ev.target as HTMLElement;
+    if (ev.button !== 0 || el.closest?.('button, input, select, a')) {
+      return;
+    }
+    this.tabDrag = { key: tabKey, pointer: ev.pointerId, x: ev.clientX, y: ev.clientY, moving: false };
+    document.addEventListener('pointermove', this.onTabPointerMove);
+    document.addEventListener('pointerup', this.onTabPointerUp);
+    document.addEventListener('pointercancel', this.cancelTabDrag);
+    document.addEventListener('keydown', this.onTabDragKey, true);
+  }
+
+  private readonly onTabPointerMove = (ev: PointerEvent): void => {
+    const d = this.tabDrag;
+    if (!d || ev.pointerId !== d.pointer) {
+      return;
+    }
+    if (!d.moving) {
+      if (Math.abs(ev.clientX - d.x) < 6) {
+        return;
+      }
+      d.moving = true;
+      this.draggingTab.set(d.key);
+      document.body.classList.add('tab-dragging');
+      getSelection()?.removeAllRanges();
+    }
+    ev.preventDefault();
+    this.tabInsert.set(this.insertAt(ev.clientX, d.key));
+  };
+
+  /** The tab the dragged one goes before (by the others' middles), or -1 at the end. */
+  private insertAt(x: number, dragged: number): number {
+    const tabs = [...document.querySelectorAll<HTMLElement>('.tabs [data-tab-key]')].filter((el) => Number(el.dataset['tabKey']) !== dragged);
+    for (const el of tabs) {
+      const box = el.getBoundingClientRect();
+      if (x < box.left + box.width / 2) {
+        return Number(el.dataset['tabKey']);
+      }
+    }
+    return -1;
+  }
+
+  private readonly onTabPointerUp = (ev: PointerEvent): void => {
+    const d = this.tabDrag;
+    if (!d || ev.pointerId !== d.pointer) {
+      return;
+    }
+    const at = this.tabInsert();
+    if (d.moving && at !== null) {
+      this.store.moveTab(d.key, at === -1 ? null : at);
+    }
+    this.cancelTabDrag();
+  };
+
+  private readonly onTabDragKey = (ev: KeyboardEvent): void => {
+    if (ev.key === 'Escape' && this.tabDrag?.moving) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      this.cancelTabDrag();
+    }
+  };
+
+  private readonly cancelTabDrag = (): void => {
+    this.tabDrag = null;
+    this.tabInsert.set(null);
+    this.draggingTab.set(null);
+    document.body.classList.remove('tab-dragging');
+    document.removeEventListener('pointermove', this.onTabPointerMove);
+    document.removeEventListener('pointerup', this.onTabPointerUp);
+    document.removeEventListener('pointercancel', this.cancelTabDrag);
+    document.removeEventListener('keydown', this.onTabDragKey, true);
+  };
 
   protected onPanePointerDown(ev: PointerEvent, paneKey: number): void {
     const el = ev.target as HTMLElement;
@@ -254,6 +337,8 @@ export class Workspace {
     const title = this.store.pane(tab.focus)?.title ?? '';
     this.menu.open(ev, [
       { label: 'menu.rename', action: () => this.startRename(tab, title) },
+      { label: 'sessions.moveTabLeft', disabled: i <= 0, action: () => this.store.shiftTab(tab.key, -1) },
+      { label: 'sessions.moveTabRight', disabled: i >= tabs.length - 1, action: () => this.store.shiftTab(tab.key, 1) },
       this.detachedWindow
         ? { label: 'menu.reattach', action: () => this.reattach(tab) }
         : { label: 'sessions.detach', action: () => this.detach(tab) },

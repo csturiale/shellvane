@@ -5,6 +5,8 @@ import { LucideCopy, LucidePlus, LucideTrash2 } from '@lucide/angular';
 
 import { Environment, EnvironmentApi, Generator, GeneratorPlan, GeneratorPreset } from '../core/backend/environment-api';
 import { TranslatableError, toTranslatableError } from '../core/backend/errors';
+import { HostsStore } from '../hosts/hosts.store';
+import { HostPicker } from './host-picker';
 import { Modal } from '../shared/modal';
 
 type Step = 'source' | 'rows' | 'tunnel' | 'preview';
@@ -30,13 +32,25 @@ export function fillParams(text: string, row: Record<string, string | undefined>
  */
 @Component({
   selector: 'app-generator-dialog',
-  imports: [TranslocoDirective, FormsModule, Modal, LucidePlus, LucideCopy, LucideTrash2],
+  imports: [TranslocoDirective, FormsModule, Modal, HostPicker, LucidePlus, LucideCopy, LucideTrash2],
   templateUrl: './generator-dialog.html',
   styleUrls: ['../shared/form.scss', './generator-dialog.scss'],
 })
 export class GeneratorDialog {
   private readonly api = inject(EnvironmentApi);
   private readonly transloco = inject(TranslocoService);
+  private readonly hostsStore = inject(HostsStore);
+
+  /** The hosts of this computer, offered for the row's jump host. */
+  protected readonly hostNames = computed(() => this.hostsStore.hosts().map((h) => h.name).sort((a, b) => a.localeCompare(b)));
+  protected readonly savedHosts = computed(() =>
+    this.hostsStore
+      .hosts()
+      .map((h) => ({ name: h.name, hostname: h.hostname ?? '' }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+  );
+  /** What is typed in "jump host for every row". */
+  protected allRowsHost = '';
 
   /** A saved generator to change, or null for a new one. */
   readonly generator = input<Generator | null>(null);
@@ -117,6 +131,9 @@ export class GeneratorDialog {
         this.sourceId = this.environments()[0].id;
       }
     });
+    if (!this.hostsStore.loaded()) {
+      void this.hostsStore.load().catch(() => undefined);
+    }
     this.api
       .generatorPresets()
       .then((list) => this.presets.set(list))
@@ -217,6 +234,80 @@ export class GeneratorDialog {
 
   protected removeRow(i: number): void {
     this.rows = this.rows.filter((_, j) => j !== i);
+  }
+
+  /** The parameter that names each row's host ({{p}} alone as the tunnel's or the saved host's name). */
+  protected hostParam(): string | null {
+    for (const text of [this.hostOn ? this.host.name : '', this.tunnelOn ? this.tunnel.host : '']) {
+      const m = /^\{\{\s*([\w.-]+)\s*\}\}$/.exec(text.trim());
+      if (m && this.params().includes(m[1])) {
+        return m[1];
+      }
+    }
+    return null;
+  }
+
+  /** Parameters used only for a host to save (address, user, port): not needed when it exists. */
+  protected hostOnly(p: string): boolean {
+    if (!this.hostOn) {
+      return false;
+    }
+    const ref = new RegExp('\\{\\{\\s*' + p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\}\\}');
+    const elsewhere = [this.host.name, this.tunnelOn ? `${this.tunnel.host} ${this.tunnel.port} ${this.tunnel.name}` : '', JSON.stringify(this.draft()?.template ?? {})];
+    return ref.test(`${this.host.address} ${this.host.user} ${this.host.port}`) && !elsewhere.some((s) => ref.test(s));
+  }
+
+  /** {{name}} as text, for the hints. */
+  protected paramRef(p: string): string {
+    return '{{' + p + '}}';
+  }
+
+  /** A saved host chosen for a row, or "" to type a new one. */
+  protected pickHost(row: Record<string, string>, name: string): void {
+    const p = this.hostParam();
+    if (p) {
+      row[p] = name;
+    }
+  }
+
+  /** Each row's host, once: its name and whether it is saved on this computer. */
+  protected rowHosts(): { name: string; saved: boolean }[] {
+    const p = this.hostParam();
+    if (!p) {
+      return [];
+    }
+    const seen = new Map<string, boolean>();
+    for (const r of this.rows) {
+      const name = (r[p] ?? '').trim();
+      if (name && !seen.has(name)) {
+        seen.set(name, this.hostExists(r));
+      }
+    }
+    return [...seen].map(([name, saved]) => ({ name, saved }));
+  }
+
+  /** "Jump host for every row": a saved host, once chosen, goes in every row. */
+  protected setHostForAll(name: string): void {
+    this.allRowsHost = name;
+    const saved = this.hostNames().find((h) => h.toLowerCase() === name.trim().toLowerCase());
+    if (saved) {
+      this.pickHostForAll(saved);
+    }
+  }
+
+  /** The same saved host for every row. */
+  protected pickHostForAll(name: string): void {
+    if (name) {
+      this.rows.forEach((r) => this.pickHost(r, name));
+      this.rows = [...this.rows];
+    }
+  }
+
+  /** Whether the row's host is one of this computer's. */
+  protected hostExists(row: Record<string, string>): boolean {
+    const p = this.hostParam();
+    const name = p ? (row[p] ?? '').trim().toLowerCase() : '';
+    return !!name && this.hostNames().some((h) => h.toLowerCase() === name);
   }
 
   /** The environment a row makes, as it will be called. */

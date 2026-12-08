@@ -173,9 +173,12 @@ textarea {
   padding: 4px 8px;
 }
 
-/* A pane is being dragged by its header (sessions/workspace.ts). */
+/* A pane is being dragged by its header, or a tab along the bar
+   (sessions/workspace.ts). */
 body.pane-dragging,
-body.pane-dragging * {
+body.pane-dragging *,
+body.tab-dragging,
+body.tab-dragging * {
   cursor: grabbing !important;
   user-select: none !important;
 }

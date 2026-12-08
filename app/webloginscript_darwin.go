@@ -49,7 +49,7 @@ static char *shellvane_wl_read(void *window) {
 			dispatch_semaphore_signal(done);
 			return;
 		}
-		[webView evaluateJavaScript:@"JSON.stringify({u: String(location.href), t: document.body ? String(document.body.innerText || '').slice(0, 8192) : ''})"
+		[webView evaluateJavaScript:@"(function () { var b = document.body, d = document.documentElement; var t = (b && (b.innerText || b.textContent)) || (d && d.textContent) || ''; return JSON.stringify({u: String(location.href), t: String(t).slice(0, 8192), p: !!document.querySelector('input[type=password]'), c: String(document.contentType || '')}); })()"
 			completionHandler:^(id result, NSError *error) {
 				if ([result isKindOfClass:[NSString class]]) {
 					out = strdup([(NSString *)result UTF8String]);
@@ -62,11 +62,81 @@ static char *shellvane_wl_read(void *window) {
 	}
 	return out;
 }
+// Deletes the cookies of the default web data store (the app's windows')
+// whose domain is one of hosts (newline separated), or a dot before one:
+// how many, or -1 when it did not finish within three seconds.
+static int shellvane_wl_forget(const char *chosts) {
+	NSSet *hosts = [NSSet setWithArray:[[[NSString stringWithUTF8String:chosts] lowercaseString] componentsSeparatedByString:@"\n"]];
+	__block int deleted = 0;
+	dispatch_semaphore_t done = dispatch_semaphore_create(0);
+	dispatch_async(dispatch_get_main_queue(), ^{
+		WKHTTPCookieStore *store = [WKWebsiteDataStore defaultDataStore].httpCookieStore;
+		[store getAllCookies:^(NSArray<NSHTTPCookie *> *cookies) {
+			dispatch_group_t group = dispatch_group_create();
+			for (NSHTTPCookie *c in cookies) {
+				NSString *domain = c.domain.lowercaseString;
+				if ([domain hasPrefix:@"."]) {
+					domain = [domain substringFromIndex:1];
+				}
+				if ([hosts containsObject:domain]) {
+					deleted++;
+					dispatch_group_enter(group);
+					[store deleteCookie:c completionHandler:^{
+						dispatch_group_leave(group);
+					}];
+				}
+			}
+			dispatch_group_notify(group, dispatch_get_main_queue(), ^{
+				dispatch_semaphore_signal(done);
+			});
+		}];
+	});
+	if (dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC)) != 0) {
+		return -1;
+	}
+	return deleted;
+}
+
+// Removes every kind of website data (local and session storage, IndexedDB,
+// caches, cookies…) the default store keeps for the sites of hosts: WebKit
+// groups them by registrable domain (a record's displayName, e.g.
+// example.com for vault.example.com). How many records, or -1 when it did
+// not finish within three seconds.
+static int shellvane_wl_forget_data(const char *chosts) {
+	NSArray *hosts = [[[NSString stringWithUTF8String:chosts] lowercaseString] componentsSeparatedByString:@"\n"];
+	__block int removed = 0;
+	dispatch_semaphore_t done = dispatch_semaphore_create(0);
+	dispatch_async(dispatch_get_main_queue(), ^{
+		WKWebsiteDataStore *store = [WKWebsiteDataStore defaultDataStore];
+		NSSet *types = [WKWebsiteDataStore allWebsiteDataTypes];
+		[store fetchDataRecordsOfTypes:types completionHandler:^(NSArray<WKWebsiteDataRecord *> *records) {
+			NSMutableArray *matched = [NSMutableArray array];
+			for (WKWebsiteDataRecord *r in records) {
+				NSString *site = r.displayName.lowercaseString;
+				for (NSString *h in hosts) {
+					if (h.length > 0 && ([h isEqualToString:site] || [h hasSuffix:[@"." stringByAppendingString:site]])) {
+						[matched addObject:r];
+						break;
+					}
+				}
+			}
+			removed = (int)matched.count;
+			[store removeDataOfTypes:types forDataRecords:matched completionHandler:^{
+				dispatch_semaphore_signal(done);
+			}];
+		}];
+	});
+	if (dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC)) != 0) {
+		return -1;
+	}
+	return removed;
+}
 */
 import "C"
 
 import (
 	"encoding/json"
+	"strings"
 	"unsafe"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -89,22 +159,39 @@ func addDocumentStartScript(win *application.WebviewWindow, source string) bool 
 	return ok
 }
 
-// readPage returns the address and the text of the page the window shows,
-// read by WebKit (false when it cannot be read now).
-func readPage(win *application.WebviewWindow) (string, string, bool) {
-	var native unsafe.Pointer
-	application.InvokeSync(func() { native = win.NativeWindow() })
+// forgetCookies deletes what the app's web views keep for hosts (the
+// sites' stored data and cookies), before a sign-in window opens: how many
+// records and cookies, and whether it finished.
+func forgetCookies(hosts []string) (int, bool) {
+	cs := C.CString(strings.Join(hosts, "\n"))
+	defer C.free(unsafe.Pointer(cs))
+	// The site's stored data first (a web app keeps its state there too),
+	// then any cookie of these hosts left.
+	records := int(C.shellvane_wl_forget_data(cs))
+	n := int(C.shellvane_wl_forget(cs))
+	return max(n, 0) + max(records, 0), n >= 0 && records >= 0
+}
+
+// readPage returns the page the window shows, read by WebKit (false when
+// it cannot be read now).
+func readPage(win *application.WebviewWindow) (pageInfo, bool) {
+	// The window's pointer is stored by Wails: read without waiting for the
+	// main thread (the read itself goes there, with a timeout).
+	native := win.NativeWindow()
 	if native == nil {
-		return "", "", false
+		return pageInfo{}, false
 	}
 	out := C.shellvane_wl_read(native)
 	if out == nil {
-		return "", "", false
+		return pageInfo{}, false
 	}
 	defer C.free(unsafe.Pointer(out))
-	var page struct{ U, T string }
-	if json.Unmarshal([]byte(C.GoString(out)), &page) != nil {
-		return "", "", false
+	var page struct {
+		U, T, C string
+		P       bool
 	}
-	return page.U, page.T, true
+	if json.Unmarshal([]byte(C.GoString(out)), &page) != nil {
+		return pageInfo{}, false
+	}
+	return pageInfo{URL: page.U, Text: page.T, Password: page.P, ContentType: page.C}, true
 }

@@ -106,6 +106,13 @@
           <option value="custom" [selected]="b.browser === 'custom'">{{ t('envBrowserCustom') }}</option>
         </select>
       </div>
+      <div class="row">
+        <div class="label">
+          <label for="env-private">{{ t('envPrivate') }}</label>
+          <small>{{ t('envPrivateHint') }}</small>
+        </div>
+        <input id="env-private" type="checkbox" [checked]="b.envPrivate" (change)="browserPrefs.set({ envPrivate: $any($event.target).checked })" />
+      </div>
       @if (b.browser === 'custom') {
         <div class="row sub">
           <div class="label">
@@ -125,12 +132,6 @@
         <input id="browser-all" type="checkbox" [checked]="b.allTerminals" (change)="browserPrefs.set({ allTerminals: $any($event.target).checked })" />
       </div>
       @if (b.allTerminals) {
-        <div class="row sub">
-          <div class="label">
-            <label for="browser-all-private">{{ t('browserAllPrivate') }}</label>
-          </div>
-          <input id="browser-all-private" type="checkbox" [checked]="b.allPrivate" (change)="browserPrefs.set({ allPrivate: $any($event.target).checked })" />
-        </div>
         <div class="row sub">
           <div class="label">
             <label for="browser-all-links">{{ t('browserAllLinks') }}</label>

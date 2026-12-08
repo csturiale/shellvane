@@ -78,6 +78,7 @@ static void shellvane_cc_challenge(id self, SEL _cmd, WKWebView *webView, NSURLA
 	// Several: the system's chooser, as Safari shows it. After this callback
 	// returns, so WebKit is not held meanwhile.
 	dispatch_async(dispatch_get_main_queue(), ^{
+		[NSApp activateIgnoringOtherApps:YES];
 		SFChooseIdentityPanel *panel = [SFChooseIdentityPanel sharedChooseIdentityPanel];
 		// The panel's own text is macOS's, in the system's language; the
 		// message only names the site that asks.
@@ -93,7 +94,10 @@ static void shellvane_cc_challenge(id self, SEL _cmd, WKWebView *webView, NSURLA
 // with, retained, NULL for none. Same choice as in the web windows (a
 // sign-in there already picked one for the host), on the main thread
 // where the chooser can show.
-static void *shellvane_cc_pick(const char *chost, const void **issuers, const int *lens, int n) {
+// *count is how many identities match, *how how one was taken: 1
+// remembered, 2 the only one, 3 chosen in the panel, 4 the panel was
+// cancelled, 0 none matches.
+static void *shellvane_cc_pick(const char *chost, const void **issuers, const int *lens, int n, int *count, int *how) {
 	NSString *host = [[NSString stringWithUTF8String:chost] lowercaseString] ?: @"";
 	NSMutableArray *list = [NSMutableArray array];
 	for (int i = 0; i < n; i++) {
@@ -105,17 +109,26 @@ static void *shellvane_cc_pick(const char *chost, const void **issuers, const in
 			shellvane_cc_chosen = [NSMutableDictionary dictionary];
 		}
 		NSArray *candidates = shellvane_cc_candidates(list);
+		*count = (int)candidates.count;
 		id remembered = shellvane_cc_chosen[host];
 		if (remembered != nil && [candidates containsObject:remembered]) {
 			chosen = remembered;
+			*how = 1;
 			return;
 		}
 		if (candidates.count == 1) {
 			chosen = candidates[0];
+			*how = 2;
 		} else if (candidates.count > 1) {
+			// In front, so the chooser is seen (the app may be in full
+			// screen, its sign-in window hidden).
+			[NSApp activateIgnoringOtherApps:YES];
 			SFChooseIdentityPanel *panel = [SFChooseIdentityPanel sharedChooseIdentityPanel];
 			if ([panel runModalForIdentities:candidates message:host] == NSModalResponseOK && panel.identity != NULL) {
 				chosen = (__bridge id)panel.identity;
+				*how = 3;
+			} else {
+				*how = 4;
 			}
 		}
 		if (chosen != nil) {
@@ -208,6 +221,7 @@ import (
 	"io"
 	"log"
 	"sync"
+	"time"
 	"unsafe"
 
 	"github.com/csturiale/shellvane/core/plugins"
@@ -260,7 +274,11 @@ func keychainCertificate(host string, acceptableCAs [][]byte) (*tls.Certificate,
 	}
 	chost := C.CString(host)
 	defer C.free(unsafe.Pointer(chost))
-	identity := C.shellvane_cc_pick(chost, (*unsafe.Pointer)(issuers), (*C.int)(lens), C.int(n))
+	var count, how C.int
+	began := time.Now()
+	identity := C.shellvane_cc_pick(chost, (*unsafe.Pointer)(issuers), (*C.int)(lens), C.int(n), &count, &how)
+	ways := map[C.int]string{0: "none", 1: "the one chosen before", 2: "the only one", 3: "chosen in the panel", 4: "none (panel cancelled)"}
+	log.Printf("client certificate asked by %s: %d match, using %s (%s)", host, int(count), ways[how], time.Since(began).Round(time.Millisecond))
 	if identity == nil {
 		return nil, nil
 	}
@@ -300,7 +318,12 @@ func (s *keychainSigner) Sign(_ io.Reader, digest []byte, opts crypto.SignerOpts
 	var message *C.char
 	d := C.CBytes(digest)
 	defer C.free(d)
+	// Signing can wait for macOS to ask whether the app may use the key:
+	// the log shows it began, and how long it took.
+	log.Printf("client certificate: signing with the keychain key (macOS may ask to allow it)")
+	began := time.Now()
 	sig := C.shellvane_cc_sign(s.key, C.int(alg), d, C.int(len(digest)), &size, &message)
+	log.Printf("client certificate: signed in %s, ok: %v", time.Since(began).Round(time.Millisecond), sig != nil)
 	if sig == nil {
 		defer C.free(unsafe.Pointer(message))
 		return nil, errors.New("keychain: " + C.GoString(message))

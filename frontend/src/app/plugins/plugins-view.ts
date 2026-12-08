@@ -238,6 +238,24 @@ export class PluginsView {
     }
   }
 
+  /** Saves, then tries the sign-in alone: its window, the session checked. */
+  protected async testSignIn(): Promise<void> {
+    const saved = await this.save();
+    if (!saved) {
+      return;
+    }
+    this.clear();
+    this.busy.set(true);
+    try {
+      const method = await this.vaultGate.run(() => this.api.testSignIn(saved.id));
+      this.message.set(this.transloco.translate('plugins.signInTested', { method }));
+    } catch (err) {
+      this.showError(err);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
   /** Saves, then refreshes the inventory into its host group. */
   protected async sync(): Promise<void> {
     const saved = await this.save();

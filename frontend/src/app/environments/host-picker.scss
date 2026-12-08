@@ -1,0 +1,64 @@
+.picker {
+  position: relative;
+
+  input {
+    width: 100%;
+    min-width: 0;
+  }
+}
+
+.list {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 2px);
+  left: 0;
+  width: 100%;
+  min-width: 160px;
+  max-height: 220px;
+  margin: 0;
+  padding: 4px 0;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 18%);
+  list-style: none;
+
+  li {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 4px 10px;
+    cursor: pointer;
+    white-space: nowrap;
+
+    span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .name {
+      flex: 0 0 auto;
+      max-width: 100%;
+    }
+
+    &.active,
+    &:hover {
+      background: color-mix(in srgb, var(--accent) 15%, transparent);
+    }
+  }
+
+  .address {
+    flex: 1 1 0;
+    min-width: 0;
+    text-align: right;
+    color: var(--text-muted);
+    font-size: 12px;
+  }
+
+  &.empty {
+    padding: 6px 10px;
+    color: var(--text-muted);
+    font-size: 12px;
+  }
+}

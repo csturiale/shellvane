@@ -145,13 +145,18 @@ func TestPresetsAreValid(t *testing.T) {
 	}
 }
 
-// A host needs a name and an address in every row.
+// A host needs a name in every row (an address only to be saved).
 func TestGeneratorHostCheck(t *testing.T) {
 	g := Generator{Name: "g", Template: Environment{Name: "{{s}}"}, Params: []string{"s"},
 		Rows: []map[string]string{{"s": "a"}}, Host: &GeneratorHost{Name: "{{s}}", Address: "", Port: "22"}}
-	if err := g.Check(); err == nil {
-		t.Fatal("a host without address must be refused")
+	if err := g.Check(); err != nil {
+		t.Fatalf("an existing host needs no address: %v", err)
 	}
+	g.Host.Name = ""
+	if err := g.Check(); err == nil {
+		t.Fatal("a host without name must be refused")
+	}
+	g.Host.Name = "{{s}}"
 	g.Host.Address = "10.0.0.12"
 	g.Host.Port = "x"
 	if err := g.Check(); err == nil {

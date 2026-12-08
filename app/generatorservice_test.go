@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/csturiale/shellvane/core/environments"
@@ -211,5 +212,49 @@ func TestPluginEnvironmentModels(t *testing.T) {
 	}
 	if _, err := envs.GeneratorFromModel("not: a model"); err == nil {
 		t.Fatal("a text that is not a model must be refused")
+	}
+}
+
+// A row can use a jump host this computer already has, without its
+// address; a host to save still needs one.
+func TestGenerateWithExistingJumpHost(t *testing.T) {
+	ctx := context.Background()
+	db, err := store.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	hs, tunnels := hosts.New(db), tunnel.NewRepo(db)
+	envs := NewEnvironmentService(environments.New(db), hs, tunnels, workspaces.New(db))
+	jump, _ := hs.CreateHost(ctx, hosts.HostInput{Name: "bastion-a", Hostname: "10.0.0.12"})
+
+	var g environments.Generator
+	for _, p := range envs.GeneratorPresets() {
+		if p.ID == "gke" {
+			g = p.Generator
+		}
+	}
+	g.Name = "GKE clusters"
+	g.Rows = []map[string]string{{"stage": "prd", "project": "shop-prd", "region": "europe-west1", "cluster": "shop-prd-gke",
+		"jumpHost": "bastion-a", "jumpAddress": "", "port": "10900"}}
+	plan, err := envs.PlanGenerator(ctx, g)
+	if err != nil || len(plan.Hosts) != 0 {
+		t.Fatalf("plan %+v, %v", plan, err)
+	}
+	if g, err = envs.Generate(ctx, g, false); err != nil {
+		t.Fatal(err)
+	}
+	shop, _ := envs.repo.Get(ctx, g.Links["GKE shop-prd prd"].Environment)
+	socks, err := tunnels.Get(ctx, shop.LocalKube.TunnelID)
+	if err != nil || socks.HostID != jump.ID {
+		t.Fatalf("the tunnel must go through the existing host: %+v, %v", socks, err)
+	}
+	if inv, _ := hs.List(ctx); len(inv.Hosts) != 1 {
+		t.Fatalf("no host must be saved: %d hosts", len(inv.Hosts))
+	}
+
+	g.Rows[0]["jumpHost"] = "bastion-new"
+	if _, err := envs.PlanGenerator(ctx, g); err == nil || !strings.Contains(err.Error(), "hostAddress") {
+		t.Fatalf("a new host without address: %v", err)
 	}
 }

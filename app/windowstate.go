@@ -197,3 +197,12 @@ func applyState(name string, apply func() application.Window, is func() bool, vi
 		log.Printf("window: %s not applied yet (attempt %d)", name, attempt)
 	}
 }
+
+// BackgroundBrowserArgs keep WebView2 (Windows) from throttling or pausing
+// the app's pages when their window is hidden or covered: terminals must
+// take their output and downloads go on.
+var BackgroundBrowserArgs = []string{
+	"--disable-background-timer-throttling",
+	"--disable-renderer-backgrounding",
+	"--disable-backgrounding-occluded-windows",
+}
