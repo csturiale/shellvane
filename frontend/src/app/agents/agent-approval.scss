@@ -1,0 +1,67 @@
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.intro {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+
+dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 0;
+  font-size: 13px;
+}
+
+dt {
+  color: var(--text-muted);
+}
+
+dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.command {
+  max-height: 200px;
+  margin: 0;
+  padding: 8px 10px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-subtle, var(--hover));
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+
+  &.danger {
+    border-color: var(--danger);
+  }
+}
+
+.warning {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--danger);
+  font-size: 13px;
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+.small {
+  margin: 0;
+  font-size: 12px;
+}

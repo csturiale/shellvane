@@ -174,6 +174,16 @@
       <label class="field"><span>{{ t('hosts.kerberos.principal') }}</span><input name="kerberosPrincipal" spellcheck="false" class="mono" [(ngModel)]="m.kerberosPrincipal" placeholder="mario.rossi@CORP.EXAMPLE.COM" /></label>
     }
 
+    <div class="field">
+      <label for="opt-agents">{{ t('hosts.agents.label') }} <app-help-link topic="agents" anchor="hosts" /></label>
+      <select id="opt-agents" name="agents" [(ngModel)]="m.agents" aria-describedby="opt-agents-hint">
+        <option value="">{{ t('hosts.agents.inherit') }}</option>
+        <option value="on">{{ t('hosts.agents.on') }}</option>
+        <option value="off">{{ t('hosts.agents.off') }}</option>
+      </select>
+      <p id="opt-agents-hint" class="hint">{{ t('hosts.agents.hint') }}</p>
+    </div>
+
     <label class="field">
       <span>{{ t('hosts.multiplexer') }} <app-help-link topic="continuity" anchor="tmux" /></span>
       <select name="multiplexer" [(ngModel)]="m.multiplexer">

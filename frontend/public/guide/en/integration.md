@@ -4,14 +4,23 @@
 
 `shellvane-cli` works with the same data as the app:
 
-- `shellvane-cli list` prints the saved hosts with their group and address;
+- `shellvane-cli list` prints the saved hosts with their group and address (`list --json` for other programs);
 - `shellvane-cli connect <host>` opens a saved host (by name), or `user@host:port`, in the running Shellvane;
 - `shellvane-cli connect --ssh <host>` runs the system's `ssh` for a saved host in the current terminal, with its port, user, jump hosts and ProxyCommand, and Shellvane's agent when it runs;
 - `shellvane-cli open ssh://… | sftp://…` opens a link in the running Shellvane;
 - `shellvane-cli tunnel list`, `tunnel up <name>`, `tunnel down <name>` control saved tunnels;
-- `shellvane-cli import ssh-config [file]` imports `~/.ssh/config`.
+- `shellvane-cli import ssh-config [file]` imports `~/.ssh/config`;
+- `shellvane-cli terminal [folder]` opens a shell of this computer in a folder (the current one) in the running Shellvane.
 
 The CLI talks to the app through a local socket that only your user can open.
+
+## Files in other apps {#file-clients}
+
+File managers can show your hosts' files next to local folders through Shellvane, with its connections: jump hosts, credentials in the vault and keys stay in Shellvane, and the other app never sees them. They do it with `shellvane-cli files --client <app name>`, which takes one JSON request per line (list, create folders, rename, delete, copy to and from the computer, with progress) and answers in JSON.
+
+The first time an app opens a host, Shellvane asks: a window shows the app's name, the host, its group and address. **Allow** lets that app open this host's files until Shellvane quits; **Deny**, Escape or no answer within two minutes refuse. An app only reaches the folders it opened, not those of the Shellvane window or of other apps. Its copies appear in the transfer list, and every change it makes is in **Automation › Audit log** with the app's name.
+
+File managers can also open a terminal in their folder (`shellvane-cli terminal --client <app name> <folder>`): a tab with a shell of this computer opens in Shellvane, and when you move to another folder in the file manager the tab follows it, but only while its shell waits at the prompt: nothing is typed into a program running in it (an editor, a build). Asking again brings the same tab forward. On Windows the tab opens in the folder but does not follow it.
 
 ## ssh:// and sftp:// links {#links}
 
@@ -34,6 +43,8 @@ The tray icon lists the recent hosts (click to open one), the saved tunnels with
 **macOS says Shellvane cannot be opened** ("Apple could not verify…", *Move to Trash*): releases not yet signed with an Apple Developer ID are blocked on first open. Open **System Settings › Privacy & Security**, scroll to Security and choose **Open Anyway** for Shellvane (once), or run `xattr -dr com.apple.quarantine /Applications/Shellvane.app` in Terminal.
 
 **Homebrew** (macOS, Apple silicon): `brew tap csturiale/shellvane && brew trust csturiale/shellvane && brew install --cask shellvane && brew install shellvane-cli` installs the app and the CLI (the CLI also on Linux). Recent Homebrew versions load a third-party tap only after `brew trust`; without it they stop with "Refusing to load cask … from untrusted tap". Installed this way, macOS opens the app without the security prompt.
+
+**A star on GitHub.** After Shellvane has been used on five different days, a small notice asks whether you would star the project on GitHub: **Star on GitHub** opens the repository, **Later** asks again in a month (twice at most), **No thanks** never again. Nothing is sent: the count of days stays on this computer. The same button is always in Settings → Updates.
 
 ## Network and proxy {#network}
 

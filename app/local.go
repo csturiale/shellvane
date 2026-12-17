@@ -77,6 +77,9 @@ type LocalOptions struct {
 	// device code, SAML) in that browser, for tools that do not read
 	// BROWSER (e.g. with their --no-browser option).
 	OpenLinks bool `json:"openLinks,omitempty"`
+	// App is the app that asked for the pane (a file manager): it can
+	// move the pane to its folder later (followFolder).
+	App string `json:"app,omitempty"`
 
 	// program runs instead of a shell (Mosh); env is added to it.
 	program *localshell.Program
@@ -165,7 +168,8 @@ func (s *SessionService) OpenLocal(ctx context.Context, cols, rows int, opts Loc
 
 	sessCtx, cancel := context.WithCancel(context.Background())
 	sess := &session{id: uuid.NewString(), ctx: sessCtx, cancel: cancel, ready: make(chan struct{}), flow: newFlowGate(),
-		cols: cols, rows: rows, local: true, kube: kubeState{file: file, sel: sel}, gcloud: opts.Gcloud, capture: &capture{name: program.Name}}
+		cols: cols, rows: rows, local: true, kube: kubeState{file: file, sel: sel}, gcloud: opts.Gcloud, capture: &capture{name: program.Name},
+		app: opts.App, program: program}
 	highlights, active := splitRules(s.loadRules(ctx, resolvedHost{}))
 	sess.auto = &automationState{
 		host:      program.Name,
@@ -182,6 +186,12 @@ func (s *SessionService) OpenLocal(ctx context.Context, cols, rows int, opts Loc
 	}
 	s.mu.Lock()
 	s.sessions[sess.id] = sess
+	if opts.App != "" {
+		if s.appTerminals == nil {
+			s.appTerminals = map[string]string{}
+		}
+		s.appTerminals[opts.App] = sess.id
+	}
 	s.mu.Unlock()
 
 	s.emit(EventSessionState, SessionState{ID: sess.id, State: StateConnecting})

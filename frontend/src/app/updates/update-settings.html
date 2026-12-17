@@ -12,6 +12,10 @@
       <button type="button" class="btn small" (click)="support()">{{ t('updates.supportAction') }}</button>
     </div>
     <div class="row">
+      <span>{{ t('star.settings') }}</span>
+      <button type="button" class="btn small" (click)="star.star()">{{ t('star.action') }}</button>
+    </div>
+    <div class="row">
       <label for="auto-update">{{ t('updates.auto') }}</label>
       <input id="auto-update" type="checkbox" [checked]="store.auto()" (change)="store.setAuto($any($event.target).checked)" />
     </div>

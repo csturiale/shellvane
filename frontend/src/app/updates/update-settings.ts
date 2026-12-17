@@ -4,6 +4,7 @@ import { TranslocoDirective } from '@jsverse/transloco';
 import { openUrl } from '../core/browser';
 import { SITE_URL } from '../core/site';
 import { LanguageService } from '../core/i18n/language.service';
+import { StarStore } from '../core/star/star.store';
 import { UpdatesStore } from './updates.store';
 
 /** Updates section of the settings page. */
@@ -20,6 +21,7 @@ export class UpdateSettings {
   }
 
   protected readonly store = inject(UpdatesStore);
+  protected readonly star = inject(StarStore);
   private readonly language = inject(LanguageService);
 
   /** Release notes in the UI language, else in English. */

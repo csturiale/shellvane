@@ -38,6 +38,12 @@ import { CommandPalette } from './palette/command-palette';
 import { GalleryDialog } from './gallery/gallery-dialog';
 import { UpdatePrompt } from './updates/update-prompt';
 import { UsageConsent } from './core/usage/usage-consent';
+import { StarPrompt } from './core/star/star-prompt';
+import { StarStore } from './core/star/star.store';
+import { AgentApproval } from './agents/agent-approval';
+import { AgentsStore } from './agents/agents.store';
+import { FileClientApproval } from './file-clients/file-client-approval';
+import { FileClientsStore } from './file-clients/file-clients.store';
 import { UsageStore } from './core/usage/usage.store';
 import { SnippetsStore } from './snippets/snippets.store';
 import { combo, shortcutAction } from './sessions/shortcuts';
@@ -88,6 +94,9 @@ const HOUR = 60 * 60 * 1000;
     GalleryDialog,
     UpdatePrompt,
     UsageConsent,
+    StarPrompt,
+    AgentApproval,
+    FileClientApproval,
     Cheatsheet,
     WelcomeTour,
   ],
@@ -219,12 +228,21 @@ export class App {
     }
   }
   protected readonly usage = inject(UsageStore);
+  protected readonly star = inject(StarStore);
+  protected readonly agents = inject(AgentsStore);
+  protected readonly fileClients = inject(FileClientsStore);
   protected readonly paletteOpen = signal(false);
   protected readonly cheatsheetOpen = signal(false);
 
   private readonly sharing = inject(Sharing);
 
   constructor() {
+    if (!this.detached) {
+      // AI agents' commands and other apps' file access are approved in
+      // the main window.
+      this.agents.start();
+      this.fileClients.start();
+    }
     guardLinks(document);
     // An extension's view loads when it is opened.
     effect(() => {

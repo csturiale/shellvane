@@ -58,6 +58,10 @@ func init() {
 	application.RegisterEvent[app.VaultStatus](app.EventVaultState)
 	application.RegisterEvent[app.TunnelStatus](app.EventTunnelState)
 	application.RegisterEvent[app.TransferStatus](app.EventTransfer)
+	application.RegisterEvent[app.AgentRequest](app.EventAgentRequest)
+	application.RegisterEvent[string](app.EventAgentClosed)
+	application.RegisterEvent[app.FileClientRequest](app.EventFileClientRequest)
+	application.RegisterEvent[string](app.EventFileClientClosed)
 	application.RegisterEvent[app.DroppedFiles](app.EventFilesDropped)
 	application.RegisterEvent[app.OpenRequest](app.EventOpen)
 	application.RegisterEvent[sync.Report](app.EventSyncDone)
@@ -96,7 +100,7 @@ func main() {
 	pluginService := app.NewPluginService(plugins.NewRegistry(builtin.All()...), plugins.NewConfigs(db), repo, vaultStore, filepath.Join(filepath.Dir(dbPath), "plugins"))
 	keyRepo := keys.NewRepo(db, vaultStore)
 	sessions := app.NewSessionService(repo, known, vaultService, keyRepo, emitter)
-	sessions.KeepAwakeWhileOpen()
+	app.KeepAwakeWhileOpen(sessions)
 	app.EnablePanels(pluginService, sessions)
 	snippetService, themeService := app.NewSnippetService(snippets.New(db)), app.NewThemeService(themes.NewRepo(db))
 	rules, auditLog := automation.NewRepo(db), audit.New(db)
@@ -105,6 +109,14 @@ func main() {
 	filesService := app.NewFilesService(sessions, emitter)
 	tunnelService := app.NewTunnelService(tunnel.NewRepo(db), sessions, emitter)
 	control := app.NewControl(repo, tunnelService, emitter)
+	// AI agents reach the hosts opened to them through "shellvane-cli mcp".
+	agentService := app.NewAgentService(repo, snippets.New(db), sessions, auditLog, emitter)
+	control.Agents = app.AgentHandler(agentService)
+	// File managers browse hosts' files through "shellvane-cli files".
+	fileClients := app.NewFileClientService(repo, filesService, auditLog, emitter)
+	control.Files = app.FileClientHandler(fileClients)
+	// File managers open a shell in their folder ("shellvane-cli terminal") and keep it there.
+	control.Terminals = app.LocalTerminals(sessions)
 	dataDir := filepath.Dir(dbPath)
 	// Settings › Network: the proxy of the app's own requests (before any).
 	networkService := app.NewNetworkService(dataDir)
@@ -153,6 +165,8 @@ func main() {
 			application.NewServiceWithOptions(snippetService, serviceOptions),
 			application.NewServiceWithOptions(tunnelService, serviceOptions),
 			application.NewServiceWithOptions(app.NewControlService(control), serviceOptions),
+			application.NewServiceWithOptions(agentService, serviceOptions),
+			application.NewServiceWithOptions(fileClients, serviceOptions),
 			application.NewServiceWithOptions(filesService, serviceOptions),
 			application.NewServiceWithOptions(app.NewKeyService(keyRepo, sessions), serviceOptions),
 			application.NewServiceWithOptions(app.NewAutomationService(rules, auditLog), serviceOptions),

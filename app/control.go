@@ -31,25 +31,42 @@ const (
 
 // OpenRequest is what the UI opens (payload of EventOpen).
 type OpenRequest struct {
-	Kind   string `json:"kind"` // "host", "target" or "files"
+	Kind   string `json:"kind"` // "host", "target", "files", "local" or "focus"
 	HostID string `json:"hostId"`
 	Name   string `json:"name"`
 	Spec   string `json:"spec"` // user@host:port for "target"
-	Path   string `json:"path"` // folder for "files"
+	Path   string `json:"path"` // folder for "files" and "local"
+	// App asked for a "local" pane (LocalOptions.App).
+	App string `json:"app,omitempty"`
+	// SessionID is the pane to bring forward for "focus".
+	SessionID string `json:"sessionId,omitempty"`
 }
 
 // ControlRequest is a command sent by the CLI to the running app.
 type ControlRequest struct {
-	Cmd    string `json:"cmd"`    // "ping", "open", "tunnelUp", "tunnelDown", "tunnels"
+	Cmd    string `json:"cmd"`    // "ping", "open", "tunnelUp", "tunnelDown", "tunnels", "agent", "files", "terminal"
 	Target string `json:"target"` // host name, ID, user@host or ssh:// / sftp:// URL
 	Name   string `json:"name"`   // tunnel name
+	// "agent": an AI agent's tool call relayed by "shellvane-cli mcp".
+	Agent string          `json:"agent,omitempty"`
+	Tool  string          `json:"tool,omitempty"`
+	Args  json.RawMessage `json:"args,omitempty"`
+	// "files": another app (a file manager) using a host's files, relayed
+	// by "shellvane-cli files"; Op is the operation, Args its arguments.
+	Client string `json:"client,omitempty"`
+	Op     string `json:"op,omitempty"`
+	// "terminal": another app (Client) opening a shell of this computer in
+	// Dir, or, with Follow, moving the shell it opened to Dir.
+	Dir    string `json:"dir,omitempty"`
+	Follow bool   `json:"follow,omitempty"`
 }
 
 // ControlResponse answers a ControlRequest.
 type ControlResponse struct {
-	OK      bool          `json:"ok"`
-	Error   *errs.Payload `json:"error,omitempty"`
-	Tunnels []TunnelView  `json:"tunnels,omitempty"`
+	OK      bool            `json:"ok"`
+	Error   *errs.Payload   `json:"error,omitempty"`
+	Tunnels []TunnelView    `json:"tunnels,omitempty"`
+	Result  json.RawMessage `json:"result,omitempty"` // an agent tool's or a file operation's result
 }
 
 // Control serves commands from the CLI and links opened while the app
@@ -63,6 +80,12 @@ type Control struct {
 	// Procedure receives shellvane://procedure links (pages sent from the
 	// browser); nil ignores them.
 	Procedure func(link string)
+	// Agents answers an agent's tool call; nil refuses them.
+	Agents func(ctx context.Context, agent, tool string, args json.RawMessage) (json.RawMessage, error)
+	// Files answers another app's file operation; nil refuses them.
+	Files func(ctx context.Context, client, op string, args json.RawMessage) (json.RawMessage, error)
+	// Terminals are the local panes other apps open; nil refuses them.
+	Terminals AppTerminals
 	ln        net.Listener
 
 	mu      sync.Mutex
@@ -145,10 +168,25 @@ func (c *Control) serve(conn net.Conn) {
 	defer guard.Recover("control connection")
 	defer conn.Close()
 	var req ControlRequest
-	if err := json.NewDecoder(bufio.NewReader(conn)).Decode(&req); err != nil {
+	r := bufio.NewReader(conn)
+	if err := json.NewDecoder(r).Decode(&req); err != nil {
 		return
 	}
-	resp := c.handle(context.Background(), req)
+	ctx := context.Background()
+	if req.Cmd == "agent" || req.Cmd == "files" {
+		// The agent or app can wait minutes for an approval: closing the
+		// connection (it gave up) withdraws the request.
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithCancel(ctx)
+		defer cancel()
+		go func() {
+			defer guard.Recover("control agent watch")
+			var b [1]byte
+			conn.Read(b[:])
+			cancel()
+		}()
+	}
+	resp := c.handle(ctx, req)
 	json.NewEncoder(conn).Encode(resp)
 }
 
@@ -163,6 +201,33 @@ func (c *Control) handle(ctx context.Context, req ControlRequest) ControlRespons
 		if err := c.Open(ctx, req.Target); err != nil {
 			return fail(err)
 		}
+	case "agent":
+		if c.Agents == nil {
+			return fail(errs.New(ErrBadCommand, errs.Params{"cmd": req.Cmd}))
+		}
+		out, err := c.Agents(ctx, req.Agent, req.Tool, req.Args)
+		if err != nil {
+			return fail(err)
+		}
+		return ControlResponse{OK: true, Result: out}
+	case "files":
+		if c.Files == nil {
+			return fail(errs.New(ErrBadCommand, errs.Params{"cmd": req.Cmd}))
+		}
+		out, err := c.Files(ctx, req.Client, req.Op, req.Args)
+		if err != nil {
+			return fail(err)
+		}
+		return ControlResponse{OK: true, Result: out}
+	case "terminal":
+		if c.Terminals == nil {
+			return fail(errs.New(ErrBadCommand, errs.Params{"cmd": req.Cmd}))
+		}
+		out, err := c.terminal(req)
+		if err != nil {
+			return fail(err)
+		}
+		return ControlResponse{OK: true, Result: out}
 	case "tunnels":
 		list, err := c.tunnels.List(ctx)
 		if err != nil {
@@ -200,16 +265,60 @@ func (c *Control) Open(ctx context.Context, target string) error {
 	if err != nil {
 		return err
 	}
+	c.request(req)
+	return nil
+}
+
+// AppTerminals are the local panes other apps open and move.
+type AppTerminals interface {
+	AppTerminal(app string) (string, bool)
+	FollowFolder(app, dir string) (bool, error)
+}
+
+// TerminalResult answers "terminal": whether a pane was opened, and
+// whether the app's pane moved to the folder (false while a program runs
+// in it).
+type TerminalResult struct {
+	Opened bool `json:"opened"`
+	Moved  bool `json:"moved"`
+}
+
+// terminal opens a shell of this computer in req.Dir for app req.Client,
+// or brings its pane forward, moved to the folder; with req.Follow it only
+// moves the pane, leaving the window where it is.
+func (c *Control) terminal(req ControlRequest) (json.RawMessage, error) {
+	dir, err := CheckFolder(req.Dir)
+	if err != nil {
+		return nil, err
+	}
+	app := strings.TrimSpace(req.Client)
+	var res TerminalResult
+	if req.Follow {
+		if res.Moved, err = c.Terminals.FollowFolder(app, dir); err != nil {
+			return nil, err
+		}
+	} else if id, ok := c.Terminals.AppTerminal(app); ok {
+		res.Moved, _ = c.Terminals.FollowFolder(app, dir)
+		c.request(OpenRequest{Kind: "focus", SessionID: id})
+	} else {
+		c.request(OpenRequest{Kind: "local", Path: dir, App: app})
+		res.Opened = true
+	}
+	return json.Marshal(res)
+}
+
+// request shows the window and asks the UI to open req, or keeps it until
+// the UI is ready.
+func (c *Control) request(req OpenRequest) {
 	c.Show()
 	c.mu.Lock()
 	if !c.ready {
 		c.pending = append(c.pending, req)
 		c.mu.Unlock()
-		return nil
+		return
 	}
 	c.mu.Unlock()
 	c.emit(EventOpen, req)
-	return nil
 }
 
 // ResolveOpen turns a target into what the UI opens. Links and addresses
@@ -268,16 +377,27 @@ func ResolveOpen(ctx context.Context, repo *hosts.Repo, target string) (OpenRequ
 
 // SendControl sends a command to the running app in dataDir.
 func SendControl(dataDir string, req ControlRequest) (ControlResponse, error) {
+	return SendControlContext(context.Background(), dataDir, req)
+}
+
+// SendControlContext is SendControl that gives up when ctx is done; closing
+// the connection withdraws an agent's request waiting in the app.
+func SendControlContext(ctx context.Context, dataDir string, req ControlRequest) (ControlResponse, error) {
 	conn, err := dialLocal(controlPath(dataDir))
 	if err != nil {
 		return ControlResponse{}, errs.Wrap(err, ErrNotRunning, nil)
 	}
 	defer conn.Close()
+	stop := context.AfterFunc(ctx, func() { conn.Close() })
+	defer stop()
 	if err := json.NewEncoder(conn).Encode(req); err != nil {
 		return ControlResponse{}, err
 	}
 	var resp ControlResponse
 	if err := json.NewDecoder(conn).Decode(&resp); err != nil {
+		if ctx.Err() != nil {
+			return ControlResponse{}, ctx.Err()
+		}
 		return ControlResponse{}, errs.Wrap(err, ErrNotRunning, nil)
 	}
 	return resp, nil

@@ -118,6 +118,22 @@
     "connection": "{{label}} · {{state}}"
   },
   "errors": {
+    "agents": {
+      "off": "Gli agenti AI sono disattivati (Impostazioni › Agenti AI).",
+      "hostNotFound": "Nessun host salvato chiamato “{{host}}”.",
+      "hostNotAllowed": "“{{host}}” non è aperto agli agenti AI.",
+      "denied": "Il comando è stato rifiutato.",
+      "timeout": "Nessuno ha risposto entro due minuti.",
+      "badRequest": "Richiesta dell’agente non valida.",
+      "failed": "Il comando non è terminato: {{error}}"
+    },
+    "fileClients": {
+      "badRequest": "Richiesta sui file non valida da un’altra app.",
+      "hostNotFound": "Nessun host salvato chiamato “{{host}}”.",
+      "denied": "Accesso ai file rifiutato.",
+      "timeout": "Nessuno ha risposto entro due minuti.",
+      "notYours": "Questa connessione non è stata aperta da questa app."
+    },
     "internal": "Si è verificato un errore.",
     "invalidInput": "Il valore non è valido.",
     "notFound": "Elemento non trovato.",
@@ -671,6 +687,13 @@
         "azureBastion": "Richiede la CLI di Azure con le estensioni ssh e bastion, con login fatto (az login), e un Bastion Standard con il supporto al client nativo. Shellvane apre un tunnel su una porta locale libera.",
         "gcpIap": "Richiede la CLI gcloud, con login fatto (gcloud auth login), e una regola firewall che permetta a IAP di raggiungere la porta 22."
       }
+    },
+    "agents": {
+      "label": "Agenti AI",
+      "inherit": "Eredita (non consentito se nessun gruppo lo consente)",
+      "on": "Consentito, ogni comando chiesto",
+      "off": "Non consentito",
+      "hint": "Gli agenti AI collegati a Shellvane vedono questo host e possono chiedere di eseguirvi comandi; approvi ciascuno. Attiva gli agenti in Impostazioni › Agenti AI."
     },
     "kerberos": {
       "label": "Kerberos / Active Directory (GSSAPI)",
@@ -1354,7 +1377,7 @@
     "rules": "Regole sull'output",
     "audit": "Log di audit",
     "rulesHint": "Le regole osservano l'output del terminale riga per riga. Valgono per le sessioni aperte dopo una modifica.",
-    "auditHint": "Ogni risposta automatica, comando di runbook e comando di procedura inviato a un terminale è registrato qui (mai i segreti). Esportalo in CSV o JSON.",
+    "auditHint": "Ogni risposta automatica, comando di runbook, comando di agenti AI e comando di procedura inviato a un terminale è registrato qui (mai i segreti). Esportalo in CSV o JSON.",
     "newRule": "Nuova regola",
     "editTitle": "Modifica regola",
     "edit": "Modifica",
@@ -1475,6 +1498,7 @@
       "environments": "Ambienti",
       "runbooks": "Runbook",
       "integration": "Riga di comando e link",
+      "agents": "Agenti AI",
       "sync": "Sincronizzazione tra computer",
       "contribute": "Contribuisci",
       "procedures": "Procedure"
@@ -2465,6 +2489,51 @@
       "starting": "in avvio",
       "running": "attivo",
       "restarting": "in riavvio"
+    }
+  },
+  "star": {
+    "title": "Ti piace Shellvane?",
+    "text": "È gratuito e open source. Una stella su GitHub aiuta altre persone a trovarlo, e richiede un secondo.",
+    "action": "Metti una stella su GitHub",
+    "later": "Più tardi",
+    "never": "No, grazie",
+    "settings": "Shellvane è open source: una stella su GitHub aiuta altre persone a trovarlo."
+  },
+  "fileClients": {
+    "approval": {
+      "title": "{{client}} vuole aprire i file di {{host}}",
+      "intro": "{{client}}, un’app di questo computer, chiede di sfogliare e modificare i file di questo host tramite Shellvane.",
+      "host": "Host",
+      "hint": "Usa la connessione di questo host e non vede mai password o chiavi. Se lo consenti, {{client}} può aprire i file di questo host finché Shellvane resta aperto; ogni modifica finisce nel registro di audit.",
+      "left": "Rifiutato tra {{seconds}} s senza risposta.",
+      "waiting": "Altre {{count}} in attesa.",
+      "deny": "Rifiuta",
+      "allow": "Consenti",
+      "notification": "{{client}} vuole aprire i file di {{host}}"
+    }
+  },
+  "agents": {
+    "settings": {
+      "title": "Agenti AI",
+      "enable": "Permetti agli agenti AI di usare Shellvane",
+      "enableHint": "Gli agenti che supportano MCP (Model Context Protocol) possono elencare gli host che apri loro e chiedere di eseguire comandi, con le connessioni degli host stessi. Ogni comando attende la tua approvazione qui.",
+      "connect": "Aggiungi Shellvane all’agente come server MCP locale (stdio) con questo comando, o con questa configurazione:",
+      "copy": "Copia",
+      "copied": "Copiato",
+      "hosts": "Poi scegli quali gruppi o host gli agenti possono usare: modifica un gruppo o un host, Avanzate › Agenti AI. Nessuno è aperto finché non lo fai."
+    },
+    "approval": {
+      "title": "{{agent}} vuole eseguire un comando",
+      "intro": "{{agent}} chiede di eseguire questo comando tramite Shellvane.",
+      "host": "Host",
+      "reason": "Perché",
+      "dangerous": "Questo comando corrisponde all’elenco dei comandi pericolosi. Leggilo con attenzione.",
+      "hint": "Viene eseguito una volta, con la connessione di questo host, senza terminale.",
+      "left": "Rifiutato tra {{seconds}} s se non rispondi.",
+      "waiting": "Altri {{count}} in attesa.",
+      "deny": "Rifiuta",
+      "run": "Esegui",
+      "notification": "{{agent}} vuole eseguire un comando su {{host}}"
     }
   }
 }

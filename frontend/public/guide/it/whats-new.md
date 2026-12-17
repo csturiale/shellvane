@@ -49,5 +49,7 @@
 - Un **tour iniziale** configura la cassaforte e importa i tuoi host: [Primi passi](shellvane:topic/getting-started)
 
 **Integrazione**
+- Gli **agenti AI** che supportano MCP usano gli host che apri loro tramite un server MCP, ogni comando approvato in Shellvane: [Agenti AI](shellvane:topic/agents)
+- I **file manager** possono mostrare i file dei tuoi host tramite le connessioni di Shellvane, ogni app consentita host per host, e aprire un terminale che segue la loro cartella: [Riga di comando](shellvane:topic/integration#file-clients)
 - `shellvane-cli`, link `ssh://` e `sftp://`, **modalità portabile**, icona nella **tray**: [Integrazione](shellvane:topic/integration)
 - **Aggiornamenti firmati** installati sul posto, anche su macOS; installer per Windows, macOS e Linux (.deb, .rpm, AppImage): [Integrazione](shellvane:topic/integration)

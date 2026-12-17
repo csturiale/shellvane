@@ -4,14 +4,23 @@
 
 `shellvane-cli` lavora sugli stessi dati dell'app:
 
-- `shellvane-cli list` stampa gli host salvati con gruppo e indirizzo;
+- `shellvane-cli list` stampa gli host salvati con gruppo e indirizzo (`list --json` per altri programmi);
 - `shellvane-cli connect <host>` apre un host salvato (per nome), o `utente@host:porta`, in Shellvane in esecuzione;
 - `shellvane-cli connect --ssh <host>` esegue l'`ssh` di sistema per un host salvato nel terminale corrente, con porta, utente, jump host e ProxyCommand, e l'agent di Shellvane quando è attivo;
 - `shellvane-cli open ssh://… | sftp://…` apre un link in Shellvane in esecuzione;
 - `shellvane-cli tunnel list`, `tunnel up <nome>`, `tunnel down <nome>` gestiscono i tunnel salvati;
-- `shellvane-cli import ssh-config [file]` importa `~/.ssh/config`.
+- `shellvane-cli import ssh-config [file]` importa `~/.ssh/config`;
+- `shellvane-cli terminal [cartella]` apre una shell di questo computer in una cartella (quella corrente) in Shellvane in esecuzione.
 
 La CLI comunica con l'app tramite un socket locale che solo il tuo utente può aprire.
+
+## File in altre app {#file-clients}
+
+I file manager possono mostrare i file dei tuoi host accanto alle cartelle locali tramite Shellvane, con le sue connessioni: jump host, credenziali nel vault e chiavi restano in Shellvane, e l'altra app non li vede mai. Lo fanno con `shellvane-cli files --client <nome app>`, che riceve una richiesta JSON per riga (elenco, creazione di cartelle, rinomina, eliminazione, copia da e verso il computer, con avanzamento) e risponde in JSON.
+
+La prima volta che un'app apre un host, Shellvane chiede: una finestra mostra il nome dell'app, l'host, il suo gruppo e l'indirizzo. **Consenti** permette a quell'app di aprire i file di questo host finché Shellvane resta aperto; **Rifiuta**, Esc o nessuna risposta entro due minuti rifiutano. Un'app raggiunge solo le cartelle che ha aperto, non quelle della finestra di Shellvane né di altre app. Le sue copie compaiono nell'elenco dei trasferimenti e ogni modifica che fa finisce in **Automazione › Registro di audit** con il nome dell'app.
+
+I file manager possono anche aprire un terminale nella loro cartella (`shellvane-cli terminal --client <nome app> <cartella>`): in Shellvane si apre una scheda con una shell di questo computer, e quando nel file manager passi a un'altra cartella la scheda la segue, ma solo mentre la shell aspetta al prompt: non viene scritto nulla in un programma che ci gira (un editor, una build). Chiedendolo di nuovo torna in primo piano la stessa scheda. Su Windows la scheda si apre nella cartella ma non la segue.
 
 ## Link ssh:// e sftp:// {#links}
 
@@ -34,6 +43,8 @@ L'icona nella tray elenca gli host recenti (clicca per aprirne uno), i tunnel sa
 **macOS dice che Shellvane non può essere aperto** ("Apple non può verificare…", *Sposta nel Cestino*): le release non ancora firmate con un Developer ID Apple vengono bloccate alla prima apertura. Apri **Impostazioni di Sistema › Privacy e sicurezza**, scorri fino a Sicurezza e scegli **Apri comunque** per Shellvane (una volta sola), oppure esegui `xattr -dr com.apple.quarantine /Applications/Shellvane.app` nel Terminale.
 
 **Homebrew** (macOS, Apple silicon): `brew tap csturiale/shellvane && brew trust csturiale/shellvane && brew install --cask shellvane && brew install shellvane-cli` installa l'app e la CLI (la CLI anche su Linux). Le versioni recenti di Homebrew caricano un tap di terzi solo dopo `brew trust`; senza, si fermano con "Refusing to load cask … from untrusted tap". Installata così, macOS apre l'app senza l'avviso di sicurezza.
+
+**Una stella su GitHub.** Dopo che Shellvane è stato usato in cinque giorni diversi, un piccolo avviso chiede se vuoi mettere una stella al progetto su GitHub: **Metti una stella su GitHub** apre il repository, **Più tardi** lo chiede di nuovo tra un mese (al massimo due volte), **No, grazie** mai più. Non viene inviato nulla: il conteggio dei giorni resta su questo computer. Lo stesso pulsante è sempre in Impostazioni → Aggiornamenti.
 
 ## Rete e proxy {#network}
 

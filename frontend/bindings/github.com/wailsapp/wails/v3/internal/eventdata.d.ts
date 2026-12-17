@@ -15,7 +15,11 @@ import type * as sync$0 from "../../../../csturiale/shellvane/core/sync/models.j
 declare module "@wailsio/runtime" {
     namespace Events {
         interface CustomEvents {
+            "agent:closed": string;
+            "agent:request": app$0.AgentRequest;
             "app:open": app$0.OpenRequest;
+            "fileclient:closed": string;
+            "fileclient:request": app$0.FileClientRequest;
             "files:dropped": app$0.DroppedFiles;
             "files:edit": app$0.FileEdit;
             "kube:forwards": app$0.KubeForward[] | null;

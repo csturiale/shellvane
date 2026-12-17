@@ -1,0 +1,42 @@
+<app-modal *transloco="let t; prefix: 'agents.approval'" [heading]="t('title', { agent: request().agent })" (closed)="answer(false)">
+  <div class="body">
+    <p class="intro">
+      <svg lucideBot [size]="16" aria-hidden="true"></svg>
+      {{ t('intro', { agent: request().agent }) }}
+    </p>
+    <dl>
+      <dt>{{ t('host') }}</dt>
+      <dd>
+        <strong>{{ request().host }}</strong>
+        <span class="muted mono">{{ request().address }}</span>
+        @if (request().group) {
+          <span class="muted">· {{ request().group }}</span>
+        }
+      </dd>
+      @if (request().reason) {
+        <dt>{{ t('reason') }}</dt>
+        <dd>{{ request().reason }}</dd>
+      }
+    </dl>
+    <pre class="command mono" [class.danger]="danger()">{{ request().command }}</pre>
+    @if (danger()) {
+      <p class="warning" role="alert">
+        <svg lucideTriangleAlert [size]="14" aria-hidden="true"></svg>
+        {{ t('dangerous') }}
+      </p>
+    }
+    <p class="muted small">
+      {{ t('hint') }}
+      @if (left(); as s) {
+        {{ t('left', { seconds: s }) }}
+      }
+      @if (waiting() > 0) {
+        {{ t('waiting', { count: waiting() }) }}
+      }
+    </p>
+  </div>
+  <ng-container modal-actions>
+    <button type="button" class="btn" (click)="answer(false)">{{ t('deny') }}</button>
+    <button type="button" class="btn" [class.danger]="danger()" [class.primary]="!danger()" (click)="answer(true)">{{ t('run') }}</button>
+  </ng-container>
+</app-modal>

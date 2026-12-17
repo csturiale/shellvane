@@ -173,4 +173,11 @@ export interface Settings {
     "remoteDesktop"?: string | null;
     "remoteDesktopPort"?: number | null;
     "remoteDesktopViaSsh"?: boolean | null;
+
+    /**
+     * Agents lets AI agents connected through Shellvane's MCP server see
+     * the host and ask to run commands on it (each one approved by the
+     * user). Unset means no.
+     */
+    "agents"?: boolean | null;
 }

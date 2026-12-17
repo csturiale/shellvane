@@ -27,6 +27,7 @@ import (
 	"github.com/csturiale/shellvane/core/keys"
 	"github.com/csturiale/shellvane/core/knownhosts"
 	"github.com/csturiale/shellvane/core/kube"
+	"github.com/csturiale/shellvane/core/localshell"
 	"github.com/csturiale/shellvane/core/otp"
 	"github.com/csturiale/shellvane/core/pkcs11"
 	"github.com/csturiale/shellvane/core/plugins"
@@ -195,6 +196,8 @@ type SessionService struct {
 
 	openWindow func(url string)
 	detached   map[string]detachedTab // tabs waiting for their new window
+	// appTerminals is the latest local pane each app asked for (LocalOptions.App).
+	appTerminals map[string]string
 }
 
 type session struct {
@@ -209,6 +212,10 @@ type session struct {
 	// gcloud is a local pane's gcloud profile ("" for gcloud's own).
 	gcloud string
 	kube   kubeState
+	// app asked for this local pane and may move it to its folder; program
+	// is its shell (how to type a cd).
+	app     string
+	program localshell.Program
 
 	flow    *flowGate
 	auto    *automationState // nil when no rule applies and no script runs
@@ -908,6 +915,9 @@ func (s *SessionService) forget(id string) {
 	s.mu.Lock()
 	sess := s.sessions[id]
 	delete(s.sessions, id)
+	if sess != nil && sess.app != "" && s.appTerminals[sess.app] == id {
+		delete(s.appTerminals, sess.app)
+	}
 	s.mu.Unlock()
 	if sess != nil && sess.kube.file != "" {
 		os.Remove(sess.kube.file)

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"path/filepath"
 	"runtime"
 	"testing"
@@ -67,6 +68,22 @@ func TestResolveOpenAndControl(t *testing.T) {
 	resp, _ = SendControl(dir, ControlRequest{Cmd: "tunnelUp", Name: "missing"})
 	if resp.OK || resp.Error == nil || resp.Error.Code != tunnel.ErrNotFound {
 		t.Fatalf("missing tunnel = %+v", resp)
+	}
+	if resp, _ = SendControl(dir, ControlRequest{Cmd: "agent", Tool: "list_hosts"}); resp.OK {
+		t.Fatal("agent calls need a handler")
+	}
+	c.Agents = func(_ context.Context, agent, tool string, args json.RawMessage) (json.RawMessage, error) {
+		if tool == "run_command" {
+			return nil, errs.New(ErrAgentDenied, nil)
+		}
+		return json.RawMessage(`[{"name":"` + agent + `"}]`), nil
+	}
+	resp, err = SendControl(dir, ControlRequest{Cmd: "agent", Agent: "ops-agent", Tool: "list_hosts"})
+	if err != nil || !resp.OK || string(resp.Result) != `[{"name":"ops-agent"}]` {
+		t.Fatalf("agent = %+v %v", resp, err)
+	}
+	if resp, _ = SendControl(dir, ControlRequest{Cmd: "agent", Tool: "run_command"}); resp.Error == nil || resp.Error.Code != ErrAgentDenied {
+		t.Fatalf("agent error = %+v", resp)
 	}
 }
 

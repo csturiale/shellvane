@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -12,7 +13,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/csturiale/shellvane/app"
@@ -53,7 +53,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "help", "--help", "-h":
 		fmt.Fprintln(stdout, c.t("cli.usage", nil))
 	case "list", "ls":
-		return c.list()
+		return c.list(rest)
 	case "connect", "open":
 		if len(rest) == 0 {
 			fmt.Fprintln(stderr, c.t("cli.usage", nil))
@@ -67,6 +67,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return c.tunnel(rest)
 	case "import":
 		return c.importSSHConfig(rest)
+	case "mcp":
+		return c.mcp()
+	case "files":
+		return c.files(rest, os.Stdin)
+	case "terminal":
+		return c.terminal(rest)
 	default:
 		fmt.Fprintln(stderr, c.t("cli.unknownCommand", map[string]any{"Command": args[1]}))
 		fmt.Fprintln(stderr, c.t("cli.usage", nil))
@@ -85,6 +91,12 @@ func (c *cli) t(id string, data map[string]any) string {
 
 // fail prints an error: coded errors are translated by their code.
 func (c *cli) fail(err error) int {
+	fmt.Fprintln(c.err, c.message(err))
+	return 1
+}
+
+// message translates an error: coded errors by their code.
+func (c *cli) message(err error) string {
 	if code := errs.CodeOf(err); code != "" {
 		var e *errs.Error
 		params := map[string]any{}
@@ -95,12 +107,10 @@ func (c *cli) fail(err error) int {
 		}
 		msg := c.t("cli.errors."+string(code), params)
 		if msg != "" && msg != "cli.errors."+string(code) {
-			fmt.Fprintln(c.err, msg)
-			return 1
+			return msg
 		}
 	}
-	fmt.Fprintln(c.err, c.t("cli.error", map[string]any{"Error": err.Error()}))
-	return 1
+	return c.t("cli.error", map[string]any{"Error": err.Error()})
 }
 
 func (c *cli) open() (*hosts.Repo, func(), error) {
@@ -111,50 +121,33 @@ func (c *cli) open() (*hosts.Repo, func(), error) {
 	return hosts.New(db), func() { db.Close() }, nil
 }
 
-// list prints hosts as "group/path/name  user@host:port".
-func (c *cli) list() int {
+// list prints hosts as "group/path/name  user@host:port", or as JSON.
+func (c *cli) list(args []string) int {
 	repo, done, err := c.open()
 	if err != nil {
 		return c.fail(err)
 	}
 	defer done()
-	ctx := context.Background()
-	inv, err := repo.List(ctx)
+	list, err := app.HostSummaries(context.Background(), repo)
 	if err != nil {
 		return c.fail(err)
 	}
-	groups := map[string]hosts.Group{}
-	for _, g := range inv.Groups {
-		groups[g.ID] = g
-	}
-	path := func(id string) string {
-		var parts []string
-		for seen := 0; id != "" && seen < 64; seen++ {
-			g := groups[id]
-			parts = append([]string{g.Name}, parts...)
-			id = g.ParentID
+	if len(args) > 0 && args[0] == "--json" {
+		enc := json.NewEncoder(c.out)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(list); err != nil {
+			return c.fail(err)
 		}
-		return strings.Join(parts, "/")
+		return 0
 	}
 	type row struct{ name, addr string }
 	var rows []row
-	for _, h := range inv.Hosts {
-		res, err := repo.Resolve(ctx, h)
-		if err != nil {
-			return c.fail(err)
-		}
+	for _, h := range list {
 		name := h.Name
-		if p := path(h.GroupID); p != "" {
-			name = p + "/" + name
+		if h.Group != "" {
+			name = h.Group + "/" + name
 		}
-		addr := h.Hostname
-		if res.Settings.Port != nil && *res.Settings.Port != 22 {
-			addr += ":" + strconv.Itoa(*res.Settings.Port)
-		}
-		if res.Settings.User != nil && *res.Settings.User != "" {
-			addr = *res.Settings.User + "@" + addr
-		}
-		rows = append(rows, row{name, addr})
+		rows = append(rows, row{name, h.Address})
 	}
 	sort.Slice(rows, func(i, j int) bool { return strings.ToLower(rows[i].name) < strings.ToLower(rows[j].name) })
 	width := 0

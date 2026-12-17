@@ -22,6 +22,8 @@ export interface ConnectionModel {
   kerberos: '' | 'on' | 'off';
   kerberosRealm: string;
   kerberosPrincipal: string;
+  /** AI agents may see the host and ask to run commands: '' inherits (no). */
+  agents: '' | 'on' | 'off';
   proxy: string;
   proxyCommand: string;
   /** Cloud access service: '' direct, 'awsSsm', 'azureBastion', 'gcpIap'. */
@@ -91,6 +93,7 @@ export function connectionModel(s: Settings | undefined): ConnectionModel {
     kerberos: tristate(s?.kerberos),
     kerberosRealm: s?.kerberosRealm ?? '',
     kerberosPrincipal: s?.kerberosPrincipal ?? '',
+    agents: tristate(s?.agents),
     proxy: s?.proxy ?? '',
     proxyCommand: s?.proxyCommand ?? '',
     transport: s?.transport ?? '',
@@ -139,6 +142,7 @@ export function connectionSettings(m: ConnectionModel): Partial<Settings> {
     kerberos: m.kerberos === '' ? null : m.kerberos === 'on',
     kerberosRealm: m.kerberos === 'on' ? optionalText(m.kerberosRealm) : null,
     kerberosPrincipal: m.kerberos === 'on' ? optionalText(m.kerberosPrincipal) : null,
+    agents: m.agents === '' ? null : m.agents === 'on',
     proxy: optionalText(m.proxy),
     proxyCommand: optionalText(m.proxyCommand),
     transport: optionalText(m.transport),
@@ -270,7 +274,7 @@ export class ConnectionOptions {
 
   protected open(): boolean {
     const m = this.model();
-    return m.jumps.length > 0 || m.authCustom || !!(m.identitiesOnly || m.kerberos || m.proxy || m.proxyCommand || m.transport || m.passwordCommand || m.certificateCommand || m.preConnectCommand || m.credentialPlugin || m.forwardAgent || m.forwardX11 || m.multiplexer || m.autoReconnect || m.kubeContext || m.encoding || m.termType || m.logSession || m.recordSession || m.initialDirectory || m.environment || m.remoteCommand || m.macAddress || m.knockSequence || m.remoteDesktop);
+    return m.jumps.length > 0 || m.authCustom || !!(m.identitiesOnly || m.kerberos || m.agents || m.proxy || m.proxyCommand || m.transport || m.passwordCommand || m.certificateCommand || m.preConnectCommand || m.credentialPlugin || m.forwardAgent || m.forwardX11 || m.multiplexer || m.autoReconnect || m.kubeContext || m.encoding || m.termType || m.logSession || m.recordSession || m.initialDirectory || m.environment || m.remoteCommand || m.macAddress || m.knockSequence || m.remoteDesktop);
   }
 
   protected addJump(): void {

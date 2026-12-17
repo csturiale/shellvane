@@ -9,9 +9,29 @@ import type {} from "../github.com/wailsapp/wails/v3/internal/eventdata.js";
 import "../github.com/wailsapp/wails/v3/internal/eventcreate.js";
 
 /**
+ * Name of the custom event "agent:closed".
+ */
+export const AgentClosed = "agent:closed";
+
+/**
+ * Name of the custom event "agent:request".
+ */
+export const AgentRequest = "agent:request";
+
+/**
  * Name of the custom event "app:open".
  */
 export const AppOpen = "app:open";
+
+/**
+ * Name of the custom event "fileclient:closed".
+ */
+export const FileclientClosed = "fileclient:closed";
+
+/**
+ * Name of the custom event "fileclient:request".
+ */
+export const FileclientRequest = "fileclient:request";
 
 /**
  * Name of the custom event "files:dropped".

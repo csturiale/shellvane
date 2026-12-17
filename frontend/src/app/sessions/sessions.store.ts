@@ -17,7 +17,8 @@ export type PaneSource =
   | { kind: 'host'; hostId: string }
   | { kind: 'target'; spec: string }
   /** gcloud: the pane's gcloud profile (its own gcloud configuration). */
-  | { kind: 'local'; program: string; gcloud?: string; browser?: BrowserChoice; openLinks?: boolean }
+  /** dir: the starting folder ('' or absent: home); app: the app that asked for it and may move it (a file manager). */
+  | { kind: 'local'; program: string; gcloud?: string; browser?: BrowserChoice; openLinks?: boolean; dir?: string; app?: string }
   | { kind: 'mosh'; hostId: string }
   /** Measures the terminal: generated output, timed until drawn. */
   | { kind: 'benchmark'; megabytes: number; transportOnly?: boolean };
@@ -114,6 +115,10 @@ export interface OpenExtra {
   browser?: BrowserChoice;
   /** Sign-in links printed in the terminal open in that browser. */
   openLinks?: boolean;
+  /** Starting folder of a local pane ('' or absent: home). */
+  dir?: string;
+  /** The app that asked for a local pane (a file manager), which may move it to its folder. */
+  app?: string;
 }
 
 /** A pane as saved in a workspace. */
@@ -279,7 +284,7 @@ export class SessionsStore {
 
   async openLocal(program = this.prefs.localShell(), extra: OpenExtra = {}): Promise<number> {
     this.usage.count('session.local');
-    const source: PaneSource = { kind: 'local', program, gcloud: extra.gcloud, browser: extra.browser, openLinks: extra.openLinks };
+    const source: PaneSource = { kind: 'local', program, gcloud: extra.gcloud, browser: extra.browser, openLinks: extra.openLinks, dir: extra.dir, app: extra.app };
     const pane = await this.createPane(source, '', undefined, false, extra.kube ?? null, extra.script, extra.env);
     this.addTab(pane.key);
     return pane.key;
@@ -573,6 +578,12 @@ export class SessionsStore {
   }
 
   /** Brings a pane forward: its tab becomes active and the pane takes focus. */
+  /** Shows the pane of a session (asked by another app); false when none has it. */
+  revealSession(sessionId: string): boolean {
+    const pane = this.panes().find((p) => p.sessionId === sessionId);
+    return pane ? this.reveal(pane.key) : false;
+  }
+
   reveal(paneKey: number): boolean {
     const tab = this.tabOf(paneKey);
     if (!tab) {
@@ -944,7 +955,7 @@ export class SessionsStore {
       case 'local': {
         const context = this.prefs.localKubeContext();
         const fallback = context ? { context, namespace: this.prefs.localKubeNamespace() } : undefined;
-        return this.api.openLocal(INITIAL_COLS, INITIAL_ROWS, { program: source.program, dir: '', persist, kube: kube ?? fallback, script, ...this.browserOf(source) });
+        return this.api.openLocal(INITIAL_COLS, INITIAL_ROWS, { program: source.program, dir: source.dir ?? '', app: source.app, persist, kube: kube ?? fallback, script, ...this.browserOf(source) });
       }
       case 'mosh':
         return this.launch.openMosh(source.hostId, INITIAL_COLS, INITIAL_ROWS);
@@ -1021,7 +1032,9 @@ export class SessionsStore {
       const keys = panesOf(t.layout);
       const panes = keys.map((k) => {
         const p = this.pane(k)!;
-        return { source: p.source, title: p.title, persist: p.persist, kube: p.kubeOverride, env: p.env };
+        // A restored pane is no longer the one another app opened (and moves).
+        const source: PaneSource = p.source.kind === 'local' && p.source.app ? { ...p.source, app: undefined } : p.source;
+        return { source, title: p.title, persist: p.persist, kube: p.kubeOverride, env: p.env };
       });
       return { layout: mapPanes(t.layout, (k) => keys.indexOf(k)), panes, focus: Math.max(0, keys.indexOf(t.focus)), broadcast: t.broadcast, title: t.title };
     });

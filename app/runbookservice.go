@@ -1,9 +1,7 @@
 package app
 
 import (
-	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"log"
 	"strings"
@@ -11,7 +9,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"golang.org/x/crypto/ssh"
 
 	"github.com/csturiale/shellvane/core/audit"
 	"github.com/csturiale/shellvane/core/errs"
@@ -272,23 +269,6 @@ type sshExecutor struct {
 	runbook string
 }
 
-// limitedBuffer keeps the first n bytes.
-type limitedBuffer struct {
-	bytes.Buffer
-	n int
-}
-
-func (b *limitedBuffer) Write(p []byte) (int, error) {
-	if room := b.n - b.Len(); room > 0 {
-		if len(p) > room {
-			b.Buffer.Write(p[:room])
-		} else {
-			b.Buffer.Write(p)
-		}
-	}
-	return len(p), nil
-}
-
 func (x *sshExecutor) Exec(ctx context.Context, h runbooks.Host, command string) runbooks.Result {
 	start := time.Now()
 	res := x.exec(ctx, h, command)
@@ -306,38 +286,9 @@ func (x *sshExecutor) Exec(ctx context.Context, h runbooks.Host, command string)
 }
 
 func (x *sshExecutor) exec(ctx context.Context, h runbooks.Host, command string) runbooks.Result {
-	ht, err := x.svc.sessions.hostTarget(ctx, h.ID)
-	if err != nil {
-		return runbooks.Result{ExitCode: -1, Error: string(errs.ToPayload(err).Code)}
+	r := x.svc.sessions.runCommand(ctx, h.ID, "runbook:"+x.runID, command, maxOutput)
+	if r.Error == string(errCommandCancelled) {
+		r.Error = string(runbooks.ErrCancelled)
 	}
-	client, release, err := x.svc.sessions.connect(ctx, ht, "runbook:"+x.runID)
-	if err != nil {
-		return runbooks.Result{ExitCode: -1, Error: string(errs.ToPayload(err).Code)}
-	}
-	defer release()
-	sess, err := client.NewSession()
-	if err != nil {
-		return runbooks.Result{ExitCode: -1, Error: err.Error()}
-	}
-	defer sess.Close()
-	out := &limitedBuffer{n: maxOutput}
-	sess.Stdout, sess.Stderr = out, out
-	done := make(chan error, 1)
-	go func() { done <- sess.Run(command) }()
-	select {
-	case err = <-done:
-	case <-ctx.Done():
-		sess.Signal(ssh.SIGTERM)
-		sess.Close()
-		return runbooks.Result{ExitCode: -1, Output: out.String(), Error: string(runbooks.ErrCancelled)}
-	}
-	var exit *ssh.ExitError
-	switch {
-	case err == nil:
-		return runbooks.Result{Output: out.String()}
-	case errors.As(err, &exit):
-		return runbooks.Result{ExitCode: exit.ExitStatus(), Output: out.String()}
-	default:
-		return runbooks.Result{ExitCode: -1, Output: out.String(), Error: err.Error()}
-	}
+	return runbooks.Result{ExitCode: r.ExitCode, Output: r.Output, Error: r.Error}
 }

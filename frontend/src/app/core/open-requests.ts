@@ -9,7 +9,7 @@ import { Navigation } from '../layout/navigation';
 import { FULL_VIEWS } from '../layout/views';
 import { SessionsStore } from '../sessions/sessions.store';
 
-/** Opens hosts, quick connections and files asked by links or the CLI. */
+/** Opens hosts, quick connections, files and local shells asked by links, the CLI or other apps. */
 @Injectable({ providedIn: 'root' })
 export class OpenRequests {
   private readonly api = inject(ControlApi);
@@ -49,6 +49,11 @@ export class OpenRequests {
     }
     if (r.kind === 'host') {
       void this.sessions.openHost(r.hostId, r.name);
+    } else if (r.kind === 'local') {
+      // Another app (a file manager) opens a shell in its folder.
+      void this.sessions.openLocal(undefined, { dir: r.path, app: r.app });
+    } else if (r.kind === 'focus') {
+      this.sessions.revealSession(r.sessionId ?? '');
     } else {
       void this.sessions.openTarget(r.spec);
     }

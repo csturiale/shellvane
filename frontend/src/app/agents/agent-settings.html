@@ -1,0 +1,23 @@
+<section *transloco="let t; prefix: 'agents.settings'">
+  <h2>{{ t('title') }} <app-help-link topic="agents" /></h2>
+  <div class="card">
+    <div class="row">
+      <div class="label">
+        <label for="agents-enabled">{{ t('enable') }}</label>
+        <small>{{ t('enableHint') }}</small>
+      </div>
+      <input id="agents-enabled" type="checkbox" [checked]="store.enabled()" (change)="store.setEnabled($any($event.target).checked)" />
+    </div>
+    <p class="hint">{{ t('connect') }}</p>
+    @for (c of [command, config]; track c) {
+      <div class="command">
+        <code class="mono">{{ c }}</code>
+        <button type="button" class="btn small" [attr.aria-label]="t('copy')" [title]="t('copy')" (click)="copy(c)">
+          <svg lucideCopy [size]="14" aria-hidden="true"></svg>
+          {{ copied() === c ? t('copied') : t('copy') }}
+        </button>
+      </div>
+    }
+    <p class="hint">{{ t('hosts') }}</p>
+  </div>
+</section>

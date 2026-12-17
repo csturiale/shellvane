@@ -169,6 +169,19 @@
     @defer (on immediate) {
       <app-update-prompt />
     }
+  } @else if (!detached && !showTour() && usage.consent() !== '' && star.ask()) {
+    @defer (on immediate) {
+      <app-star-prompt />
+    }
+  }
+  @if (!detached && agents.current(); as request) {
+    @defer (on immediate) {
+      <app-agent-approval [request]="request" />
+    }
+  } @else if (!detached && fileClients.current(); as request) {
+    @defer (on immediate) {
+      <app-file-client-approval [request]="request" />
+    }
   }
   @if (nav.gallery(); as tab) {
     @defer (on immediate) {

@@ -1,0 +1,17 @@
+<aside *transloco="let t" class="prompt" role="dialog" aria-labelledby="star-prompt-title">
+  <header>
+    <strong id="star-prompt-title">{{ t('star.title') }}</strong>
+    <button type="button" class="close" [attr.aria-label]="t('common.close')" [title]="t('common.close')" (click)="store.later()">
+      <svg lucideX [size]="14" aria-hidden="true"></svg>
+    </button>
+  </header>
+  <p>{{ t('star.text') }}</p>
+  <div class="actions">
+    <button type="button" class="btn small primary" (click)="store.star()">
+      <svg lucideStar [size]="14" aria-hidden="true"></svg>
+      {{ t('star.action') }}
+    </button>
+    <button type="button" class="btn small" (click)="store.later()">{{ t('star.later') }}</button>
+    <button type="button" class="btn small" (click)="store.never()">{{ t('star.never') }}</button>
+  </div>
+</aside>

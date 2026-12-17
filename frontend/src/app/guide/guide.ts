@@ -22,6 +22,7 @@ export const GUIDE_TOPICS = [
   'plugins',
   'runbooks',
   'integration',
+  'agents',
   'sync',
   'import',
   'shortcuts',

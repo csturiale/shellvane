@@ -1,0 +1,31 @@
+<app-modal *transloco="let t; prefix: 'fileClients.approval'" [heading]="t('title', { client: request().client, host: request().host })" (closed)="answer(false)">
+  <div class="body">
+    <p class="intro">
+      <svg lucideFolderOpen [size]="16" aria-hidden="true"></svg>
+      {{ t('intro', { client: request().client }) }}
+    </p>
+    <dl>
+      <dt>{{ t('host') }}</dt>
+      <dd>
+        <strong>{{ request().host }}</strong>
+        <span class="muted mono">{{ request().address }}</span>
+        @if (request().group) {
+          <span class="muted">· {{ request().group }}</span>
+        }
+      </dd>
+    </dl>
+    <p class="muted small">
+      {{ t('hint', { client: request().client }) }}
+      @if (left(); as s) {
+        {{ t('left', { seconds: s }) }}
+      }
+      @if (waiting() > 0) {
+        {{ t('waiting', { count: waiting() }) }}
+      }
+    </p>
+  </div>
+  <ng-container modal-actions>
+    <button type="button" class="btn" (click)="answer(false)">{{ t('deny') }}</button>
+    <button type="button" class="btn primary" (click)="answer(true)">{{ t('allow') }}</button>
+  </ng-container>
+</app-modal>

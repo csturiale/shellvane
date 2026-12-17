@@ -18,6 +18,7 @@ import { PersonalValuesSettings } from './personal-values-settings';
 import { SignInBookmarklet } from '../environments/signin-bookmarklet';
 import { NetworkSettings } from './network/network-settings';
 import { UpdateSettings } from '../updates/update-settings';
+import { AgentSettings } from '../agents/agent-settings';
 import { DiagnosticsSettings } from '../diagnostics/diagnostics-settings';
 import { HostsStore } from '../hosts/hosts.store';
 import { DangerousCommands } from '../broadcast/dangerous-commands';
@@ -28,7 +29,7 @@ import { NgComponentOutlet } from '@angular/common';
 import { EXTENSIONS } from '../extensions/extensions';
 @Component({
   selector: 'app-settings-page',
-  imports: [NetworkSettings, NgComponentOutlet, HelpLink, TranslocoDirective, LucideMonitor, LucideMoon, LucideSun, TerminalSettings, VaultSettings, DiagnosticsSettings, UpdateSettings, UsageSettings, SyncSettings, PersonalValuesSettings, SignInBookmarklet],
+  imports: [NetworkSettings, NgComponentOutlet, HelpLink, TranslocoDirective, LucideMonitor, LucideMoon, LucideSun, TerminalSettings, VaultSettings, DiagnosticsSettings, UpdateSettings, UsageSettings, SyncSettings, PersonalValuesSettings, SignInBookmarklet, AgentSettings],
   templateUrl: './settings-page.html',
   styleUrl: './settings-page.scss',
 })

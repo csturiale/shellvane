@@ -39,6 +39,25 @@ import * as tunnel$0 from "../core/tunnel/models.js";
 import * as vault$0 from "../core/vault/models.js";
 
 /**
+ * AgentRequest is a command an agent asks to run, shown for approval.
+ */
+export interface AgentRequest {
+    "id": string;
+    "agent": string;
+    "hostId": string;
+    "host": string;
+    "group": string;
+    "address": string;
+    "command": string;
+    "reason": string;
+
+    /**
+     * Expires is when the request is denied unanswered (RFC 3339).
+     */
+    "expires": string;
+}
+
+/**
  * AgentStatus tells whether Shellvane's agent runs and where.
  */
 export interface AgentStatus {
@@ -107,6 +126,27 @@ export interface CopiedSecret {
 export interface DroppedFiles {
     "files": string[] | null;
     "target": string;
+}
+
+/**
+ * FileClientRequest is an app asking to open a host's files, shown for approval.
+ */
+export interface FileClientRequest {
+    "id": string;
+
+    /**
+     * the app's name, as it gave it
+     */
+    "client": string;
+    "hostId": string;
+    "host": string;
+    "group": string;
+    "address": string;
+
+    /**
+     * Expires is when the request is denied unanswered (RFC 3339).
+     */
+    "expires": string;
 }
 
 /**
@@ -391,6 +431,12 @@ export interface LocalOptions {
      * BROWSER (e.g. with their --no-browser option).
      */
     "openLinks"?: boolean;
+
+    /**
+     * App is the app that asked for the pane (a file manager): it can
+     * move the pane to its folder later (followFolder).
+     */
+    "app"?: string;
 }
 
 /**
@@ -433,7 +479,7 @@ export interface OpenOptions {
  */
 export interface OpenRequest {
     /**
-     * "host", "target" or "files"
+     * "host", "target", "files", "local" or "focus"
      */
     "kind": string;
     "hostId": string;
@@ -445,9 +491,19 @@ export interface OpenRequest {
     "spec": string;
 
     /**
-     * folder for "files"
+     * folder for "files" and "local"
      */
     "path": string;
+
+    /**
+     * App asked for a "local" pane (LocalOptions.App).
+     */
+    "app"?: string;
+
+    /**
+     * SessionID is the pane to bring forward for "focus".
+     */
+    "sessionId"?: string;
 }
 
 /**

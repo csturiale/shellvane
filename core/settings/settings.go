@@ -106,6 +106,10 @@ type Settings struct {
 	RemoteDesktop       *string `json:"remoteDesktop,omitempty"`
 	RemoteDesktopPort   *int    `json:"remoteDesktopPort,omitempty"`
 	RemoteDesktopViaSSH *bool   `json:"remoteDesktopViaSsh,omitempty"`
+	// Agents lets AI agents connected through Shellvane's MCP server see
+	// the host and ask to run commands on it (each one approved by the
+	// user). Unset means no.
+	Agents *bool `json:"agents,omitempty"`
 }
 
 // Level is one step of the inheritance chain.

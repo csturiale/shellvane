@@ -219,6 +219,9 @@
   <app-terminal-settings />
   <app-vault-settings />
   <app-sync-settings />
+  @defer {
+    <app-agent-settings />
+  }
   @for (section of extensionSettings(); track $index) {
     <ng-container *ngComponentOutlet="section" />
   }

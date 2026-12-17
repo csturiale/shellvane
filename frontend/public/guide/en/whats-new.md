@@ -49,5 +49,7 @@
 - A **first-run tour** sets up the vault and imports your hosts: [Getting started](shellvane:topic/getting-started)
 
 **Integration**
+- **AI agents** that support MCP use the hosts you open to them through an MCP server, every command approved in Shellvane: [AI agents](shellvane:topic/agents)
+- **File managers** can show your hosts' files through Shellvane's connections, each app allowed per host, and open a terminal that follows their folder: [Command line](shellvane:topic/integration#file-clients)
 - `shellvane-cli`, `ssh://` and `sftp://` links, **portable mode**, a **tray** icon: [Integration](shellvane:topic/integration)
 - **Signed updates** installed in place, also on macOS; installers for Windows, macOS and Linux (.deb, .rpm, AppImage): [Integration](shellvane:topic/integration)

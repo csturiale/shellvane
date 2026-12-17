@@ -12,7 +12,7 @@ const awakeEvery = 15 * time.Second
 // KeepAwakeWhileOpen keeps the computer from sleeping when idle while terminals
 // are open, so a download or a long command goes on with the app in the
 // background; with none open it may sleep again.
-func (s *SessionService) KeepAwakeWhileOpen() {
+func KeepAwakeWhileOpen(s *SessionService) {
 	guard.Go("keep awake", func() {
 		awake := false
 		t := time.NewTicker(awakeEvery)

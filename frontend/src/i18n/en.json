@@ -118,6 +118,22 @@
     "connection": "{{label}} · {{state}}"
   },
   "errors": {
+    "agents": {
+      "off": "AI agents are turned off (Settings › AI agents).",
+      "hostNotFound": "No saved host called “{{host}}”.",
+      "hostNotAllowed": "“{{host}}” is not open to AI agents.",
+      "denied": "The command was denied.",
+      "timeout": "Nobody answered within two minutes.",
+      "badRequest": "Invalid request from the agent.",
+      "failed": "The command did not finish: {{error}}"
+    },
+    "fileClients": {
+      "badRequest": "Invalid file request from another app.",
+      "hostNotFound": "No saved host called “{{host}}”.",
+      "denied": "Access to the files was denied.",
+      "timeout": "Nobody answered within two minutes.",
+      "notYours": "This connection was not opened by this app."
+    },
     "internal": "Something went wrong.",
     "invalidInput": "The value is not valid.",
     "notFound": "Item not found.",
@@ -671,6 +687,13 @@
         "azureBastion": "Needs the Azure CLI with the ssh and bastion extensions, logged in (az login), and a Standard Bastion with native client support. Shellvane opens a tunnel on a free local port.",
         "gcpIap": "Needs the gcloud CLI, logged in (gcloud auth login), and a firewall rule allowing IAP to port 22."
       }
+    },
+    "agents": {
+      "label": "AI agents",
+      "inherit": "Inherit (not allowed unless a group allows it)",
+      "on": "Allowed, every command asked",
+      "off": "Not allowed",
+      "hint": "AI agents connected to Shellvane see this host and may ask to run commands on it; you approve each one. Turn agents on in Settings › AI agents."
     },
     "kerberos": {
       "label": "Kerberos / Active Directory (GSSAPI)",
@@ -1354,7 +1377,7 @@
     "rules": "Output rules",
     "audit": "Audit log",
     "rulesHint": "Rules watch terminal output line by line. They apply to sessions opened after a change.",
-    "auditHint": "Every automatic response, runbook command and procedure command sent to a terminal is recorded here (never the secrets). Export it as CSV or JSON.",
+    "auditHint": "Every automatic response, runbook command, AI agent command and procedure command sent to a terminal is recorded here (never the secrets). Export it as CSV or JSON.",
     "newRule": "New rule",
     "editTitle": "Edit rule",
     "edit": "Edit",
@@ -1475,6 +1498,7 @@
       "environments": "Environments",
       "runbooks": "Runbooks",
       "integration": "Command line and links",
+      "agents": "AI agents",
       "sync": "Sync between computers",
       "contribute": "Contribute",
       "procedures": "Procedures"
@@ -2465,6 +2489,51 @@
       "starting": "starting",
       "running": "running",
       "restarting": "restarting"
+    }
+  },
+  "star": {
+    "title": "Enjoying Shellvane?",
+    "text": "It is free and open source. A star on GitHub helps other people find it, and takes a second.",
+    "action": "Star on GitHub",
+    "later": "Later",
+    "never": "No thanks",
+    "settings": "Shellvane is open source: a star on GitHub helps other people find it."
+  },
+  "fileClients": {
+    "approval": {
+      "title": "{{client}} wants to open files on {{host}}",
+      "intro": "{{client}}, an app on this computer, asks to browse and change files on this host through Shellvane.",
+      "host": "Host",
+      "hint": "It uses this host’s connection and never sees its password or keys. If you allow it, {{client}} can open this host’s files until Shellvane quits; every change is in the audit log.",
+      "left": "Denied in {{seconds}} s if not answered.",
+      "waiting": "{{count}} more waiting.",
+      "deny": "Deny",
+      "allow": "Allow",
+      "notification": "{{client}} wants to open files on {{host}}"
+    }
+  },
+  "agents": {
+    "settings": {
+      "title": "AI agents",
+      "enable": "Let AI agents use Shellvane",
+      "enableHint": "Agents that support MCP (Model Context Protocol) can list the hosts you open to them and ask to run commands, with the hosts' own connections. Every command waits for your approval here.",
+      "connect": "Add Shellvane to the agent as a local (stdio) MCP server with this command, or with this configuration:",
+      "copy": "Copy",
+      "copied": "Copied",
+      "hosts": "Then choose which groups or hosts agents may use: edit a group or a host, Advanced › AI agents. None is open until you do."
+    },
+    "approval": {
+      "title": "{{agent}} wants to run a command",
+      "intro": "{{agent}} asks to run this command through Shellvane.",
+      "host": "Host",
+      "reason": "Why",
+      "dangerous": "This command matches the dangerous commands list. Read it carefully.",
+      "hint": "It runs once, with this host's connection, without a terminal.",
+      "left": "Denied in {{seconds}} s if not answered.",
+      "waiting": "{{count}} more waiting.",
+      "deny": "Deny",
+      "run": "Run",
+      "notification": "{{agent}} wants to run a command on {{host}}"
     }
   }
 }
